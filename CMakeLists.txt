@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(LAG_Inc VERSION 1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Configuration automatique de Qt
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTORCC ON)
+
+# Bibliothèques Qt nécessaires
+find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
+
+# Fichiers de notre application
+add_executable(LAG_Inc
+        src/main.cpp
+        src/views/AuthWindow.cpp
+        src/views/AuthWindow.h
+)
+
+# Liaison avec Qt Widgets et Qt SQL
+target_link_libraries(LAG_Inc PRIVATE
+        Qt6::Widgets
+        Qt6::Sql
+)
