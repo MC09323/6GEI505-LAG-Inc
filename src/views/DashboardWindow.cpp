@@ -10,31 +10,108 @@
 #include <QDateEdit>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QList>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
-#include <QStringList>
 #include <QStackedWidget>
+#include <QStringList>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QTextEdit>
+#include <QTimer>
+#include <QVariant>
 #include <QVBoxLayout>
 
-// Constructeur de compatibilite
+// ==========================================
+// FONCTIONS UTILITAIRES
+// ==========================================
+
+namespace {
+
+QString texteStatutProjet(const QString &s)
+{
+    if (s == "en_cours") {
+        return "En cours";
+    }
+
+    if (s == "termine") {
+        return "Terminé";
+    }
+
+    return "En attente";
+}
+
+QString texteStatutTache(const QString &s)
+{
+    if (s == "en_cours") {
+        return "En cours";
+    }
+
+    if (s == "termine") {
+        return "Terminé";
+    }
+
+    return "À faire";
+}
+
+QColor couleurTache(const QString &s)
+{
+    if (s == "en_cours") {
+        return QColor("#FFF0CC");
+    }
+
+    if (s == "termine") {
+        return QColor("#D9F2DB");
+    }
+
+    return QColor("#D7EEFF");
+}
+
+void preparerTable(QTableWidget *table,
+                   const QStringList &entetes)
+{
+    table->setColumnCount(entetes.size());
+    table->setHorizontalHeaderLabels(entetes);
+
+    table->horizontalHeader()->setSectionResizeMode(
+        QHeaderView::Stretch);
+
+    table->verticalHeader()->setVisible(false);
+
+    table->setEditTriggers(
+        QAbstractItemView::NoEditTriggers);
+
+    table->setSelectionBehavior(
+        QAbstractItemView::SelectRows);
+
+    table->setAlternatingRowColors(true);
+}
+
+}
+
+// ==========================================
+// CONSTRUCTEURS
+// ==========================================
+
 DashboardWindow::DashboardWindow(QWidget *parent)
-    : DashboardWindow(QString(), QStringLiteral("employe"), parent)
+    : DashboardWindow(
+          QString(),
+          QStringLiteral("employe"),
+          parent)
 {
 }
 
-// Constructeur avec le role de l'utilisateur
 DashboardWindow::DashboardWindow(
     const QString &prenomUtilisateur,
     const QString &roleUtilisateur,
@@ -42,32 +119,42 @@ DashboardWindow::DashboardWindow(
     : QWidget(parent)
 {
     const bool estGestionnaire =
-        roleUtilisateur.trimmed().toLower() == "gestionnaire";
+        roleUtilisateur.trimmed().toLower()
+        == "gestionnaire";
 
     setWindowTitle("LAG Inc. - Tableau de bord");
     resize(1200, 750);
     setMinimumSize(900, 600);
     setObjectName("dashboardRoot");
 
+    // ======================================
     // STRUCTURE PRINCIPALE
+    // ======================================
+
     auto *principal = new QHBoxLayout(this);
+
     principal->setContentsMargins(0, 0, 0, 0);
     principal->setSpacing(0);
 
+    // ======================================
     // MENU A GAUCHE
+    // ======================================
+
     auto *menu = new QFrame;
     menu->setObjectName("sidebar");
     menu->setFixedWidth(230);
 
     auto *layoutMenu = new QVBoxLayout(menu);
+
     layoutMenu->setContentsMargins(15, 25, 15, 20);
     layoutMenu->setSpacing(12);
 
     auto *logo = new QLabel("LAG Inc.");
     logo->setObjectName("logo");
 
-    auto *sousTitre =
-        new QLabel("Gestion de projets et du temps");
+    auto *sousTitre = new QLabel(
+        "Gestion de projets et du temps");
+
     sousTitre->setObjectName("menuSubtitle");
     sousTitre->setWordWrap(true);
 
@@ -75,12 +162,23 @@ DashboardWindow::DashboardWindow(
     layoutMenu->addWidget(sousTitre);
     layoutMenu->addSpacing(35);
 
-    auto *boutonAccueil = new QPushButton("Accueil");
-    auto *boutonProjets = new QPushButton("Projets");
-    auto *boutonTaches = new QPushButton("Tâches");
-    auto *boutonTemps = new QPushButton("Feuilles de temps");
-    auto *boutonApprobations = new QPushButton("Approbations");
-    auto *boutonDeconnexion = new QPushButton("Déconnexion");
+    auto *boutonAccueil =
+        new QPushButton("Accueil");
+
+    auto *boutonProjets =
+        new QPushButton("Projets");
+
+    auto *boutonTaches =
+        new QPushButton("Tâches");
+
+    auto *boutonTemps =
+        new QPushButton("Feuilles de temps");
+
+    auto *boutonApprobations =
+        new QPushButton("Approbations");
+
+    auto *boutonDeconnexion =
+        new QPushButton("Déconnexion");
 
     const QList<QPushButton *> boutons = {
         boutonAccueil,
@@ -98,34 +196,34 @@ DashboardWindow::DashboardWindow(
 
     layoutMenu->addStretch();
 
-    // BOUTON DECONNEXION ACTIVE
     boutonDeconnexion->setObjectName("logoutButton");
     boutonDeconnexion->setMinimumHeight(45);
-    boutonDeconnexion->setEnabled(true);
+
     layoutMenu->addWidget(boutonDeconnexion);
 
-    // Approbations seulement pour le gestionnaire
-    boutonApprobations->setVisible(estGestionnaire);
+    // Approbations reste visible pour
+    // le gestionnaire et l'employe.
 
+    // ======================================
     // CONTENU PRINCIPAL
+    // ======================================
+
     auto *contenu = new QFrame;
+
     contenu->setObjectName("mainContent");
 
-    auto *layoutContenu = new QVBoxLayout(contenu);
-    layoutContenu->setContentsMargins(35, 30, 35, 30);
+    auto *layoutContenu =
+        new QVBoxLayout(contenu);
+
+    layoutContenu->setContentsMargins(
+        35, 30, 35, 30);
+
     layoutContenu->setSpacing(20);
 
-    auto *titre = new QLabel("Tableau de bord");
-    titre->setObjectName("pageTitle");
-
-    auto *description = new QLabel(
-        "Bienvenue dans votre espace de gestion LAG Inc.");
-    description->setObjectName("description");
-
-    // AFFICHER LE ROLE
     auto *salutation = new QLabel(
-        QString("Bonjour, %1")
-            .arg(estGestionnaire ? "Gestionnaire" : "Employé"));
+        estGestionnaire
+            ? "Bonjour, Gestionnaire"
+            : "Bonjour, Employé");
 
     salutation->setObjectName("roleGreeting");
     salutation->setAlignment(Qt::AlignRight);
@@ -135,18 +233,37 @@ DashboardWindow::DashboardWindow(
             "Compte : " + prenomUtilisateur);
     }
 
+    auto *titre = new QLabel("Tableau de bord");
+    titre->setObjectName("pageTitle");
+
+    auto *description = new QLabel(
+        "Bienvenue dans votre espace de gestion LAG Inc.");
+
+    description->setObjectName("description");
+
     layoutContenu->addWidget(salutation);
     layoutContenu->addWidget(titre);
     layoutContenu->addWidget(description);
 
     auto *pages = new QStackedWidget;
 
-    // ========================================
+    // ======================================
+    // IDENTIFIANT DE L'EMPLOYE CONNECTE
+    // ======================================
+
+    auto idConnecte = [this]() -> qlonglong {
+        return property("utilisateurId").toLongLong();
+    };
+
+    // ======================================
     // PAGE ACCUEIL
-    // ========================================
+    // ======================================
 
     auto *accueil = new QWidget;
-    auto *layoutAccueil = new QVBoxLayout(accueil);
+
+    auto *layoutAccueil =
+        new QVBoxLayout(accueil);
+
     layoutAccueil->setSpacing(22);
 
     auto *resume = new QLabel(
@@ -157,35 +274,37 @@ DashboardWindow::DashboardWindow(
     resume->setObjectName("sectionTitle");
     layoutAccueil->addWidget(resume);
 
-    // CARTES STATISTIQUES
     auto *cartes = new QHBoxLayout;
     cartes->setSpacing(15);
 
     auto creerCarte = [](
         const QString &nom,
-        const QString &valeur,
-        const QString &couleur,
-        QLabel *&etiquetteValeur) {
+        const QString &type,
+        QLabel *&valeur) {
 
         auto *carte = new QFrame;
+
         carte->setObjectName("statCard");
-        carte->setProperty("typeCarte", couleur);
+        carte->setProperty("typeCarte", type);
 
         auto *layout = new QVBoxLayout(carte);
-        layout->setContentsMargins(20, 20, 20, 20);
-        layout->setSpacing(10);
 
-        auto *titreCarte = new QLabel(nom);
-        titreCarte->setObjectName("statLabel");
-        titreCarte->setAlignment(Qt::AlignCenter);
-        titreCarte->setWordWrap(true);
+        layout->setContentsMargins(
+            20, 20, 20, 20);
 
-        etiquetteValeur = new QLabel(valeur);
-        etiquetteValeur->setObjectName("statValue");
-        etiquetteValeur->setAlignment(Qt::AlignCenter);
+        auto *libelle = new QLabel(nom);
 
-        layout->addWidget(titreCarte);
-        layout->addWidget(etiquetteValeur);
+        libelle->setObjectName("statLabel");
+        libelle->setAlignment(Qt::AlignCenter);
+        libelle->setWordWrap(true);
+
+        valeur = new QLabel("—");
+
+        valeur->setObjectName("statValue");
+        valeur->setAlignment(Qt::AlignCenter);
+
+        layout->addWidget(libelle);
+        layout->addWidget(valeur);
         layout->addStretch();
 
         return carte;
@@ -196,20 +315,26 @@ DashboardWindow::DashboardWindow(
     QLabel *nombreHeures = nullptr;
 
     cartes->addWidget(creerCarte(
-        estGestionnaire ? "Projets actifs" : "Mes projets",
-        "—", "projets", nombreProjets));
+        estGestionnaire
+            ? "Projets actifs"
+            : "Mes projets",
+        "projets",
+        nombreProjets));
 
     cartes->addWidget(creerCarte(
-        estGestionnaire ? "Tâches en cours" : "Mes tâches",
-        "—", "taches", nombreTaches));
+        estGestionnaire
+            ? "Tâches en cours"
+            : "Mes tâches",
+        "taches",
+        nombreTaches));
 
     cartes->addWidget(creerCarte(
         "Heures cette semaine",
-        "—", "heures", nombreHeures));
+        "heures",
+        nombreHeures));
 
     layoutAccueil->addLayout(cartes);
 
-    // PROJETS OU ACTIVITES RECENTES
     auto *titreRecents = new QLabel(
         estGestionnaire
             ? "Projets récents"
@@ -219,30 +344,23 @@ DashboardWindow::DashboardWindow(
     layoutAccueil->addWidget(titreRecents);
 
     auto *tableRecents = new QTableWidget;
-    tableRecents->setColumnCount(3);
 
-    tableRecents->setHorizontalHeaderLabels(
+    preparerTable(
+        tableRecents,
         estGestionnaire
-            ? QStringList{"Code", "Nom", "Statut"}
-            : QStringList{"Projet", "Tâche", "Statut"});
+            ? QStringList{
+                  "Code", "Nom", "Statut"
+              }
+            : QStringList{
+                  "Projet", "Tâche", "Statut"
+              });
 
-    tableRecents->horizontalHeader()->setSectionResizeMode(
-        QHeaderView::Stretch);
-
-    tableRecents->verticalHeader()->setVisible(false);
-
-    tableRecents->setEditTriggers(
-        QAbstractItemView::NoEditTriggers);
-
-    tableRecents->setSelectionBehavior(
-        QAbstractItemView::SelectRows);
-
-    tableRecents->setAlternatingRowColors(true);
     tableRecents->setMaximumHeight(245);
 
     layoutAccueil->addWidget(tableRecents);
 
     auto *messageAccueil = new QLabel;
+
     messageAccueil->setObjectName("description");
     messageAccueil->setWordWrap(true);
 
@@ -251,37 +369,21 @@ DashboardWindow::DashboardWindow(
 
     pages->addWidget(accueil);
 
-    // ========================================
+    // ======================================
     // ACTUALISER L'ACCUEIL DEPUIS MYSQL
-    // ========================================
+    // ======================================
 
     auto actualiserAccueil = [=]() {
 
         tableRecents->setRowCount(0);
 
-        // Tables de taches et de temps non disponibles
+        nombreProjets->setText("—");
         nombreTaches->setText("—");
         nombreHeures->setText("—");
 
-        // TABLEAU DE BORD EMPLOYE
-        if (!estGestionnaire) {
-
-            nombreProjets->setText("—");
-
-            messageAccueil->setText(
-                "Les informations personnelles apparaîtront "
-                "après la liaison des projets, tâches et heures "
-                "à chaque employé.");
-
-            return;
-        }
-
-        // TABLEAU DE BORD GESTIONNAIRE
         QSqlDatabase db = QSqlDatabase::database();
 
         if (!db.isValid() || !db.isOpen()) {
-
-            nombreProjets->setText("—");
 
             messageAccueil->setText(
                 "Connexion MySQL indisponible.");
@@ -289,19 +391,136 @@ DashboardWindow::DashboardWindow(
             return;
         }
 
-        // COMPTER LES PROJETS ACTIFS
-        QSqlQuery compteur(db);
+        // ACCUEIL DU GESTIONNAIRE
 
-        if (!compteur.exec(
-                "SELECT COUNT(*) FROM projets "
-                "WHERE statut = 'en_cours'") ||
-            !compteur.next()) {
+        if (estGestionnaire) {
 
-            nombreProjets->setText("—");
+            QSqlQuery compteur(db);
+
+            if (compteur.exec(
+                    "SELECT COUNT(*) FROM projets "
+                    "WHERE statut = 'en_cours'") &&
+                compteur.next()) {
+
+                nombreProjets->setText(
+                    compteur.value(0).toString());
+            }
+
+            compteur.finish();
+
+            QSqlQuery compteurTaches(db);
+
+            if (compteurTaches.exec(
+                    "SELECT COUNT(*) FROM taches "
+                    "WHERE statut = 'en_cours'") &&
+                compteurTaches.next()) {
+
+                nombreTaches->setText(
+                    compteurTaches.value(0).toString());
+            }
+
+            compteurTaches.finish();
+
+            QSqlQuery recents(db);
+
+            if (!recents.exec(
+                    "SELECT id, nom, statut "
+                    "FROM projets "
+                    "ORDER BY id DESC LIMIT 5")) {
+
+                messageAccueil->setText(
+                    "Erreur MySQL : "
+                    + recents.lastError().text());
+
+                return;
+            }
+
+            while (recents.next()) {
+
+                int ligne = tableRecents->rowCount();
+
+                tableRecents->insertRow(ligne);
+
+                qlonglong id =
+                    recents.value(0).toLongLong();
+
+                QString nom =
+                    recents.value(1).toString();
+
+                QString statut =
+                    recents.value(2).toString();
+
+                tableRecents->setItem(
+                    ligne,
+                    0,
+                    new QTableWidgetItem(
+                        QString("PRJ-%1").arg(
+                            id, 3, 10, QChar('0'))));
+
+                tableRecents->setItem(
+                    ligne,
+                    1,
+                    new QTableWidgetItem(nom));
+
+                auto *cellule = new QTableWidgetItem(
+                    texteStatutProjet(statut));
+
+                if (statut == "en_cours") {
+
+                    cellule->setBackground(
+                        QBrush(QColor("#D9F2DB")));
+
+                } else if (statut == "en_attente") {
+
+                    cellule->setBackground(
+                        QBrush(QColor("#FFF0CC")));
+                }
+
+                tableRecents->setItem(
+                    ligne, 2, cellule);
+            }
+
+            recents.finish();
 
             messageAccueil->setText(
-                "Erreur MySQL : "
-                + compteur.lastError().text());
+                "Les heures seront disponibles "
+                "avec les feuilles de temps.");
+
+            return;
+        }
+
+        // ACCUEIL DE L'EMPLOYE
+
+        const qlonglong employeId = idConnecte();
+
+        if (employeId <= 0) {
+
+            messageAccueil->setText(
+                "Identifiant de l'employé indisponible.");
+
+            return;
+        }
+
+        QSqlQuery compteur(db);
+
+        if (!compteur.prepare(
+                "SELECT COUNT(DISTINCT projet_id), "
+                "COUNT(*) "
+                "FROM taches "
+                "WHERE assigne_a = ?")) {
+
+            messageAccueil->setText(
+                compteur.lastError().text());
+
+            return;
+        }
+
+        compteur.addBindValue(employeId);
+
+        if (!compteur.exec() || !compteur.next()) {
+
+            messageAccueil->setText(
+                compteur.lastError().text());
 
             return;
         }
@@ -309,93 +528,96 @@ DashboardWindow::DashboardWindow(
         nombreProjets->setText(
             compteur.value(0).toString());
 
+        nombreTaches->setText(
+            compteur.value(1).toString());
+
         compteur.finish();
 
-        // CHARGER LES PROJETS RECENTS
-        QSqlQuery recents(db);
+        // ACTIVITES RECENTES DE L'EMPLOYE
 
-        if (!recents.exec(
-                "SELECT id, nom, statut FROM projets "
-                "ORDER BY id DESC LIMIT 5")) {
+        QSqlQuery recentes(db);
+
+        if (!recentes.prepare(
+                "SELECT p.nom, t.titre, t.statut "
+                "FROM taches t "
+                "JOIN projets p ON p.id = t.projet_id "
+                "WHERE t.assigne_a = ? "
+                "ORDER BY t.id DESC LIMIT 5")) {
 
             messageAccueil->setText(
-                "Erreur MySQL : "
-                + recents.lastError().text());
+                recentes.lastError().text());
 
             return;
         }
 
-        while (recents.next()) {
+        recentes.addBindValue(employeId);
 
-            const int ligne = tableRecents->rowCount();
+        if (!recentes.exec()) {
+
+            messageAccueil->setText(
+                recentes.lastError().text());
+
+            return;
+        }
+
+        while (recentes.next()) {
+
+            int ligne = tableRecents->rowCount();
+
             tableRecents->insertRow(ligne);
-
-            const qlonglong id =
-                recents.value(0).toLongLong();
-
-            const QString statut =
-                recents.value(2).toString();
-
-            QString statutAffiche = "En attente";
-
-            if (statut == "en_cours") {
-                statutAffiche = "En cours";
-            } else if (statut == "termine") {
-                statutAffiche = "Terminé";
-            }
 
             tableRecents->setItem(
                 ligne,
                 0,
                 new QTableWidgetItem(
-                    QString("PRJ-%1")
-                        .arg(id, 3, 10, QChar('0'))));
+                    recentes.value(0).toString()));
 
             tableRecents->setItem(
                 ligne,
                 1,
                 new QTableWidgetItem(
-                    recents.value(1).toString()));
+                    recentes.value(1).toString()));
 
-            auto *celluleStatut =
-                new QTableWidgetItem(statutAffiche);
+            QString statut =
+                recentes.value(2).toString();
 
-            if (statut == "en_cours") {
+            auto *cellule = new QTableWidgetItem(
+                texteStatutTache(statut));
 
-                celluleStatut->setBackground(
-                    QBrush(QColor("#D9F2DB")));
-
-            } else if (statut == "en_attente") {
-
-                celluleStatut->setBackground(
-                    QBrush(QColor("#FFF0CC")));
-            }
+            cellule->setBackground(
+                QBrush(couleurTache(statut)));
 
             tableRecents->setItem(
-                ligne, 2, celluleStatut);
+                ligne, 2, cellule);
         }
 
+        recentes.finish();
+
         messageAccueil->setText(
-            "Tâches et heures : en attente "
-            "des tables MySQL correspondantes.");
+            "Ces projets et tâches sont associés "
+            "à votre compte MySQL.");
     };
 
-    // ========================================
+    // ======================================
     // PAGE PROJETS
-    // ========================================
+    // ======================================
 
     auto *pageProjets = new QWidget;
 
     auto *layoutProjets =
         new QVBoxLayout(pageProjets);
 
-    layoutProjets->setContentsMargins(0, 10, 0, 0);
+    layoutProjets->setContentsMargins(
+        0, 10, 0, 0);
+
     layoutProjets->setSpacing(18);
 
     auto *ligneProjets = new QHBoxLayout;
 
-    auto *titreProjets =
-        new QLabel("Liste des projets");
+    auto *titreProjets = new QLabel(
+        estGestionnaire
+            ? "Liste des projets"
+            : "Mes projets");
 
     titreProjets->setObjectName("sectionTitle");
 
@@ -403,58 +625,53 @@ DashboardWindow::DashboardWindow(
         new QPushButton("+ Nouveau projet");
 
     boutonNouveau->setObjectName("primaryButton");
-    boutonNouveau->setMinimumHeight(42);
 
-    auto *boutonModifier = new QPushButton("Modifier");
+    auto *boutonModifier =
+        new QPushButton("Modifier");
+
     boutonModifier->setObjectName("secondaryButton");
-    boutonModifier->setMinimumHeight(42);
-    boutonModifier->setEnabled(false);
 
-    auto *boutonSupprimer = new QPushButton("Supprimer");
+    auto *boutonSupprimer =
+        new QPushButton("Supprimer");
+
     boutonSupprimer->setObjectName("dangerButton");
-    boutonSupprimer->setMinimumHeight(42);
+
+    boutonModifier->setEnabled(false);
     boutonSupprimer->setEnabled(false);
 
-    // Gestionnaire seulement
     boutonNouveau->setVisible(estGestionnaire);
     boutonModifier->setVisible(estGestionnaire);
     boutonSupprimer->setVisible(estGestionnaire);
 
     ligneProjets->addWidget(titreProjets);
     ligneProjets->addStretch();
+
     ligneProjets->addWidget(boutonNouveau);
     ligneProjets->addWidget(boutonModifier);
     ligneProjets->addWidget(boutonSupprimer);
 
     layoutProjets->addLayout(ligneProjets);
 
-    // TABLEAU DES PROJETS
     auto *tableProjets = new QTableWidget;
-    tableProjets->setColumnCount(6);
 
-    tableProjets->setHorizontalHeaderLabels({
-        "ID", "Nom", "Description",
-        "Début", "Fin", "Statut"
-    });
-
-    tableProjets->horizontalHeader()->setSectionResizeMode(
-        QHeaderView::Stretch);
-
-    tableProjets->setSelectionBehavior(
-        QAbstractItemView::SelectRows);
+    preparerTable(
+        tableProjets,
+        {
+            "ID",
+            "Nom",
+            "Description",
+            "Début",
+            "Fin",
+            "Statut"
+        });
 
     tableProjets->setSelectionMode(
         QAbstractItemView::SingleSelection);
 
-    tableProjets->setEditTriggers(
-        QAbstractItemView::NoEditTriggers);
-
-    tableProjets->setAlternatingRowColors(true);
-    tableProjets->verticalHeader()->setVisible(false);
-
     layoutProjets->addWidget(tableProjets);
 
     auto *messageProjets = new QLabel;
+
     messageProjets->setObjectName("description");
     messageProjets->setWordWrap(true);
 
@@ -462,73 +679,103 @@ DashboardWindow::DashboardWindow(
 
     pages->addWidget(pageProjets);
 
-    // ========================================
-    // CHARGER LES PROJETS DE MYSQL
-    // ========================================
+    // ======================================
+    // CHARGER LES PROJETS
+    // ======================================
 
     auto chargerProjets = [=]() {
 
         tableProjets->setRowCount(0);
-
-        if (!estGestionnaire) {
-
-            messageProjets->setText(
-                "La liste de vos projets sera disponible "
-                "après l'association employé-projet.");
-
-            return;
-        }
 
         QSqlDatabase db = QSqlDatabase::database();
 
         if (!db.isValid() || !db.isOpen()) {
 
             messageProjets->setText(
-                "Connexion MySQL indisponible. "
-                "Vérifiez la connexion dans main.cpp.");
+                "Connexion MySQL indisponible.");
 
             return;
         }
 
         QSqlQuery query(db);
 
-        if (!query.exec(
-                "SELECT id, nom, description, "
-                "date_debut, date_fin, statut "
-                "FROM projets ORDER BY id DESC")) {
+        if (estGestionnaire) {
 
-            messageProjets->setText(
-                "Erreur MySQL : "
-                + query.lastError().text());
+            if (!query.exec(
+                    "SELECT id, nom, description, "
+                    "date_debut, date_fin, statut "
+                    "FROM projets "
+                    "ORDER BY id DESC")) {
 
-            return;
+                messageProjets->setText(
+                    query.lastError().text());
+
+                return;
+            }
+
+        } else {
+
+            if (idConnecte() <= 0) {
+
+                messageProjets->setText(
+                    "Employé non identifié.");
+
+                return;
+            }
+
+            if (!query.prepare(
+                    "SELECT DISTINCT "
+                    "p.id, p.nom, p.description, "
+                    "p.date_debut, p.date_fin, p.statut "
+                    "FROM projets p "
+                    "JOIN taches t ON t.projet_id = p.id "
+                    "WHERE t.assigne_a = ? "
+                    "ORDER BY p.id DESC")) {
+
+                messageProjets->setText(
+                    query.lastError().text());
+
+                return;
+            }
+
+            query.addBindValue(idConnecte());
+
+            if (!query.exec()) {
+
+                messageProjets->setText(
+                    query.lastError().text());
+
+                return;
+            }
         }
 
         while (query.next()) {
 
             int ligne = tableProjets->rowCount();
+
             tableProjets->insertRow(ligne);
 
-            for (int colonne = 0;
-                 colonne < 6; ++colonne) {
-
-                QString valeur =
-                    query.value(colonne).toString();
-
-                auto *cellule =
-                    new QTableWidgetItem(valeur);
+            for (int c = 0; c < 6; ++c) {
 
                 tableProjets->setItem(
-                    ligne, colonne, cellule);
+                    ligne,
+                    c,
+                    new QTableWidgetItem(
+                        query.value(c).toString()));
             }
         }
 
+        query.finish();
+
         messageProjets->setText(
-            QString("%1 projet(s) enregistré(s).")
+            QString("%1 projet(s) affiché(s).")
                 .arg(tableProjets->rowCount()));
     };
 
-    // ACTIVER LES BOUTONS APRES SELECTION
+    // ======================================
+    // SELECTION D'UN PROJET
+    // ======================================
+
     connect(
         tableProjets,
         &QTableWidget::itemSelectionChanged,
@@ -544,11 +791,11 @@ DashboardWindow::DashboardWindow(
             boutonSupprimer->setEnabled(selection);
         });
 
-    // ========================================
-    // FORMULAIRE CREER / MODIFIER
-    // ========================================
+    // ======================================
+    // CREER OU MODIFIER UN PROJET
+    // ======================================
 
-    auto ouvrirFormulaire =
+    auto ouvrirFormulaireProjet =
         [=](bool modification, qlonglong idProjet) {
 
         if (!estGestionnaire) {
@@ -569,32 +816,29 @@ DashboardWindow::DashboardWindow(
 
         formulaire->setSpacing(15);
 
-        // NOM
         auto *champNom = new QLineEdit;
-        champNom->setPlaceholderText("Nom du projet");
-        champNom->setMaxLength(150);
 
-        // DESCRIPTION
+        champNom->setMaxLength(150);
+        champNom->setPlaceholderText("Nom du projet");
+
         auto *champDescription = new QTextEdit;
-        champDescription->setPlaceholderText(
-            "Description du projet");
+
         champDescription->setMaximumHeight(100);
 
-        // DATE DE DEBUT
         auto *dateDebut = new QDateEdit;
+
         dateDebut->setCalendarPopup(true);
         dateDebut->setDisplayFormat("yyyy-MM-dd");
         dateDebut->setDate(QDate::currentDate());
 
-        // DATE DE FIN
         auto *dateFin = new QDateEdit;
+
         dateFin->setCalendarPopup(true);
         dateFin->setDisplayFormat("yyyy-MM-dd");
 
         dateFin->setDate(
             QDate::currentDate().addDays(7));
 
-        // STATUT
         auto *champStatut = new QComboBox;
 
         champStatut->addItem(
@@ -606,29 +850,64 @@ DashboardWindow::DashboardWindow(
         champStatut->addItem(
             "Terminé", "termine");
 
-        // REMPLIR POUR MODIFICATION
+        // CHARGER LE PROJET A MODIFIER
+
         if (modification) {
 
-            int ligne = tableProjets->currentRow();
+            QSqlDatabase db = QSqlDatabase::database();
 
-            if (ligne < 0 ||
-                !tableProjets->item(ligne, 1)) {
+            QSqlQuery query(db);
+
+            if (!query.prepare(
+                    "SELECT nom, description, "
+                    "date_debut, date_fin, statut "
+                    "FROM projets WHERE id = ?")) {
+
+                QMessageBox::critical(
+                    &dialogue,
+                    "Erreur SQL",
+                    query.lastError().text());
+
+                return;
+            }
+
+            query.addBindValue(idProjet);
+
+            if (!query.exec() || !query.next()) {
+
+                QMessageBox::warning(
+                    &dialogue,
+                    "Projet",
+                    "Projet introuvable.");
+
                 return;
             }
 
             champNom->setText(
-                tableProjets->item(ligne, 1)->text());
+                query.value(0).toString());
 
             champDescription->setPlainText(
-                tableProjets->item(ligne, 2)->text());
+                query.value(1).toString());
 
-            QDate debut = QDate::fromString(
-                tableProjets->item(ligne, 3)->text(),
-                "yyyy-MM-dd");
+            QDate debut =
+                query.value(2).toDate();
 
-            QDate fin = QDate::fromString(
-                tableProjets->item(ligne, 4)->text(),
-                "yyyy-MM-dd");
+            QDate fin =
+                query.value(3).toDate();
+
+            if (!debut.isValid()) {
+
+                debut = QDate::fromString(
+                    query.value(2).toString(),
+                    "yyyy-MM-dd");
+            }
+
+            if (!fin.isValid()) {
+
+                fin = QDate::fromString(
+                    query.value(3).toString(),
+                    "yyyy-MM-dd");
+            }
 
             if (debut.isValid()) {
                 dateDebut->setDate(debut);
@@ -638,15 +917,18 @@ DashboardWindow::DashboardWindow(
                 dateFin->setDate(fin);
             }
 
-            int indexStatut = champStatut->findData(
-                tableProjets->item(ligne, 5)->text());
+            int index = champStatut->findData(
+                query.value(4).toString());
 
-            if (indexStatut >= 0) {
-                champStatut->setCurrentIndex(indexStatut);
+            if (index >= 0) {
+                champStatut->setCurrentIndex(index);
             }
+
+            query.finish();
         }
 
-        formulaire->addRow("Nom :", champNom);
+        formulaire->addRow(
+            "Nom :", champNom);
 
         formulaire->addRow(
             "Description :", champDescription);
@@ -660,7 +942,590 @@ DashboardWindow::DashboardWindow(
         formulaire->addRow(
             "Statut :", champStatut);
 
-        // BOUTONS ENREGISTRER / ANNULER
+        auto *actions = new QDialogButtonBox(
+            QDialogButtonBox::Save |
+            QDialogButtonBox::Cancel);
+
+        actions->button(QDialogButtonBox::Save)
+            ->setText("Enregistrer");
+
+        actions->button(QDialogButtonBox::Cancel)
+            ->setText("Annuler");
+
+        formulaire->addRow(actions);
+
+        connect(
+            actions,
+            &QDialogButtonBox::rejected,
+            &dialogue,
+            &QDialog::reject);
+
+        // ENREGISTREMENT DU PROJET
+
+        connect(
+            actions,
+            &QDialogButtonBox::accepted,
+            &dialogue,
+            [&]() {
+
+                QString nom =
+                    champNom->text().trimmed();
+
+                if (nom.isEmpty() ||
+                    dateFin->date() < dateDebut->date()) {
+
+                    QMessageBox::warning(
+                        &dialogue,
+                        "Projet",
+                        "Vérifiez le nom et les dates "
+                        "du projet.");
+
+                    return;
+                }
+
+                QSqlDatabase db =
+                    QSqlDatabase::database();
+
+                if (!db.isValid() || !db.isOpen()) {
+
+                    QMessageBox::critical(
+                        &dialogue,
+                        "MySQL",
+                        "Connexion MySQL indisponible.");
+
+                    return;
+                }
+
+                QSqlQuery query(db);
+
+                bool ok = false;
+
+                if (modification) {
+
+                    ok = query.prepare(
+                        "UPDATE projets SET "
+                        "nom = ?, description = ?, "
+                        "date_debut = ?, date_fin = ?, "
+                        "statut = ? "
+                        "WHERE id = ?");
+
+                } else {
+
+                    ok = query.prepare(
+                        "INSERT INTO projets "
+                        "(nom, description, date_debut, "
+                        "date_fin, statut) "
+                        "VALUES (?, ?, ?, ?, ?)");
+                }
+
+                if (!ok) {
+
+                    QMessageBox::critical(
+                        &dialogue,
+                        "MySQL",
+                        query.lastError().text());
+
+                    return;
+                }
+
+                query.addBindValue(nom);
+
+                query.addBindValue(
+                    champDescription
+                        ->toPlainText().trimmed());
+
+                query.addBindValue(
+                    dateDebut->date()
+                        .toString("yyyy-MM-dd"));
+
+                query.addBindValue(
+                    dateFin->date()
+                        .toString("yyyy-MM-dd"));
+
+                query.addBindValue(
+                    champStatut->currentData());
+
+                if (modification) {
+                    query.addBindValue(idProjet);
+                }
+
+                if (!query.exec()) {
+
+                    QMessageBox::critical(
+                        &dialogue,
+                        "MySQL",
+                        query.lastError().text());
+
+                    return;
+                }
+
+                query.finish();
+
+                dialogue.accept();
+            });
+
+        if (dialogue.exec() == QDialog::Accepted) {
+
+            chargerProjets();
+            actualiserAccueil();
+        }
+    };
+
+    // ======================================
+    // BOUTON NOUVEAU PROJET
+    // ======================================
+
+    connect(
+        boutonNouveau,
+        &QPushButton::clicked,
+        this,
+        [=]() {
+
+            ouvrirFormulaireProjet(false, 0);
+        });
+
+    // ======================================
+    // BOUTON MODIFIER PROJET
+    // ======================================
+
+    connect(
+        boutonModifier,
+        &QPushButton::clicked,
+        this,
+        [=]() {
+
+            int ligne = tableProjets->currentRow();
+
+            if (ligne < 0 ||
+                !tableProjets->item(ligne, 0)) {
+                return;
+            }
+
+            qlonglong id =
+                tableProjets->item(ligne, 0)
+                    ->text().toLongLong();
+
+            ouvrirFormulaireProjet(true, id);
+        });
+
+    // ======================================
+    // BOUTON SUPPRIMER PROJET
+    // ======================================
+
+    connect(
+        boutonSupprimer,
+        &QPushButton::clicked,
+        this,
+        [=]() {
+
+            if (!estGestionnaire) {
+                return;
+            }
+
+            int ligne = tableProjets->currentRow();
+
+            if (ligne < 0 ||
+                !tableProjets->item(ligne, 0)) {
+                return;
+            }
+
+            qlonglong id =
+                tableProjets->item(ligne, 0)
+                    ->text().toLongLong();
+
+            QString nom =
+                tableProjets->item(ligne, 1)->text();
+
+            auto reponse = QMessageBox::question(
+                this,
+                "Supprimer un projet",
+                QString(
+                    "Supprimer le projet « %1 » ?").arg(nom),
+                QMessageBox::Yes | QMessageBox::No,
+                QMessageBox::No);
+
+            if (reponse != QMessageBox::Yes) {
+                return;
+            }
+
+            QSqlDatabase db =
+                QSqlDatabase::database();
+
+            QSqlQuery query(db);
+
+            if (!query.prepare(
+                    "DELETE FROM projets "
+                    "WHERE id = ?")) {
+
+                QMessageBox::critical(
+                    this,
+                    "MySQL",
+                    query.lastError().text());
+
+                return;
+            }
+
+            query.addBindValue(id);
+
+            if (!query.exec()) {
+
+                QMessageBox::critical(
+                    this,
+                    "MySQL",
+                    query.lastError().text());
+
+                return;
+            }
+
+            query.finish();
+
+            chargerProjets();
+            actualiserAccueil();
+        });
+
+    // ======================================
+    // PAGE TACHES
+    // ======================================
+
+    auto *pageTaches = new QWidget;
+
+    auto *layoutTaches =
+        new QVBoxLayout(pageTaches);
+
+    layoutTaches->setContentsMargins(
+        8, 10, 8, 8);
+
+    layoutTaches->setSpacing(18);
+
+    auto *titreTaches = new QLabel(
+        estGestionnaire
+            ? "Gestion des tâches"
+            : "Mes tâches");
+
+    titreTaches->setObjectName("sectionTitle");
+
+    layoutTaches->addWidget(titreTaches);
+
+    // SELECTION DU PROJET
+
+    auto *ligneTaches = new QHBoxLayout;
+
+    auto *choixProjet = new QComboBox;
+
+    choixProjet->setMinimumHeight(38);
+
+    ligneTaches->addWidget(
+        choixProjet, 1);
+
+    QPushButton *boutonAjouterTache = nullptr;
+
+    if (estGestionnaire) {
+
+        boutonAjouterTache =
+            new QPushButton("+ Ajouter une tâche");
+
+        boutonAjouterTache->setObjectName(
+            "primaryButton");
+
+        boutonAjouterTache->setMinimumHeight(42);
+
+        boutonAjouterTache->setEnabled(false);
+
+        ligneTaches->addWidget(
+            boutonAjouterTache);
+    }
+
+    layoutTaches->addLayout(ligneTaches);
+
+    auto *titreListe = new QLabel(
+        estGestionnaire
+            ? "Liste des tâches"
+            : "Tâches qui me sont affectées");
+
+    titreListe->setObjectName("sectionTitle");
+
+    layoutTaches->addWidget(titreListe);
+
+    // TABLEAU DES TACHES
+
+    auto *tableTaches = new QTableWidget;
+
+    preparerTable(
+        tableTaches,
+        estGestionnaire
+            ? QStringList{
+                  "Tâche",
+                  "Responsable",
+                  "Statut",
+                  "Heures estimées",
+                  "Actions"
+              }
+            : QStringList{
+                  "Tâche",
+                  "Projet",
+                  "Statut",
+                  "Heures estimées",
+                  "Actions"
+              });
+
+    tableTaches->horizontalHeader()->setSectionResizeMode(
+        4, QHeaderView::Fixed);
+
+    tableTaches->setColumnWidth(
+        4, estGestionnaire ? 205 : 90);
+
+    layoutTaches->addWidget(tableTaches);
+
+    auto *messageTaches = new QLabel;
+
+    messageTaches->setObjectName("description");
+    messageTaches->setWordWrap(true);
+
+    layoutTaches->addWidget(messageTaches);
+
+    pages->addWidget(pageTaches);
+
+    // ======================================
+    // CREER OU MODIFIER UNE TACHE
+    // ======================================
+
+    auto ouvrirFormulaireTache =
+        [=](qlonglong idTache) -> bool {
+
+        if (!estGestionnaire ||
+            choixProjet->currentIndex() <= 0) {
+
+            return false;
+        }
+
+        QSqlDatabase db = QSqlDatabase::database();
+
+        if (!db.isValid() || !db.isOpen()) {
+
+            QMessageBox::critical(
+                this,
+                "MySQL",
+                "Connexion MySQL indisponible.");
+
+            return false;
+        }
+
+        const bool modification =
+            idTache > 0;
+
+        const qlonglong projetId =
+            choixProjet->currentData().toLongLong();
+
+        QDialog dialogue(this);
+
+        dialogue.setWindowTitle(
+            modification
+                ? "Modifier une tâche"
+                : "Ajouter une tâche");
+
+        dialogue.setMinimumWidth(480);
+
+        auto *formulaire =
+            new QFormLayout(&dialogue);
+
+        formulaire->setSpacing(12);
+
+        // NOM DE LA TACHE
+
+        auto *champTitre = new QLineEdit;
+
+        champTitre->setMaxLength(150);
+
+        champTitre->setPlaceholderText(
+            "Nom de la tâche");
+
+        // DESCRIPTION
+
+        auto *champDescription = new QTextEdit;
+
+        champDescription->setMaximumHeight(90);
+
+        champDescription->setPlaceholderText(
+            "Description de la tâche");
+
+        // EMPLOYE RESPONSABLE
+
+        auto *choixEmploye = new QComboBox;
+
+        choixEmploye->addItem(
+            "Non attribuée", QVariant());
+
+        QSqlQuery employes(db);
+
+        if (!employes.exec(
+                "SELECT id, prenom, nom "
+                "FROM utilisateurs "
+                "WHERE role = 'employe' "
+                "AND actif = 1 "
+                "ORDER BY prenom, nom")) {
+
+            QMessageBox::critical(
+                &dialogue,
+                "MySQL",
+                employes.lastError().text());
+
+            return false;
+        }
+
+        while (employes.next()) {
+
+            choixEmploye->addItem(
+                employes.value(1).toString()
+                + " "
+                + employes.value(2).toString(),
+                employes.value(0));
+        }
+
+        employes.finish();
+
+        // STATUT
+
+        auto *choixStatut = new QComboBox;
+
+        choixStatut->addItem(
+            "À faire", "a_faire");
+
+        choixStatut->addItem(
+            "En cours", "en_cours");
+
+        choixStatut->addItem(
+            "Terminé", "termine");
+
+        // HEURES ESTIMEES
+
+        auto *heures = new QDoubleSpinBox;
+
+        heures->setRange(0.0, 9999.99);
+        heures->setDecimals(2);
+        heures->setSingleStep(0.5);
+        heures->setSuffix(" h");
+        heures->setValue(1.0);
+
+        // DATE D'ECHEANCE
+
+        auto *dateEcheance = new QDateEdit;
+
+        dateEcheance->setCalendarPopup(true);
+
+        dateEcheance->setDisplayFormat(
+            "yyyy-MM-dd");
+
+        dateEcheance->setDate(
+            QDate::currentDate().addDays(7));
+
+        // CHARGER UNE TACHE EXISTANTE
+
+        if (modification) {
+
+            QSqlQuery ancienne(db);
+
+            if (!ancienne.prepare(
+                    "SELECT titre, description, "
+                    "assigne_a, statut, "
+                    "heures_estimees, date_echeance "
+                    "FROM taches "
+                    "WHERE id = ? AND projet_id = ?")) {
+
+                QMessageBox::critical(
+                    &dialogue,
+                    "MySQL",
+                    ancienne.lastError().text());
+
+                return false;
+            }
+
+            ancienne.addBindValue(idTache);
+            ancienne.addBindValue(projetId);
+
+            if (!ancienne.exec() || !ancienne.next()) {
+
+                QMessageBox::warning(
+                    &dialogue,
+                    "Tâche",
+                    "Tâche introuvable.");
+
+                return false;
+            }
+
+            champTitre->setText(
+                ancienne.value(0).toString());
+
+            champDescription->setPlainText(
+                ancienne.value(1).toString());
+
+            qlonglong idEmploye =
+                ancienne.value(2).toLongLong();
+
+            for (int i = 1;
+                 i < choixEmploye->count();
+                 ++i) {
+
+                if (choixEmploye->itemData(i)
+                        .toLongLong() == idEmploye) {
+
+                    choixEmploye->setCurrentIndex(i);
+                    break;
+                }
+            }
+
+            int indexStatut =
+                choixStatut->findData(
+                    ancienne.value(3).toString());
+
+            if (indexStatut >= 0) {
+
+                choixStatut->setCurrentIndex(
+                    indexStatut);
+            }
+
+            heures->setValue(
+                ancienne.value(4).toDouble());
+
+            QDate date =
+                ancienne.value(5).toDate();
+
+            if (!date.isValid()) {
+
+                date = QDate::fromString(
+                    ancienne.value(5).toString(),
+                    "yyyy-MM-dd");
+            }
+
+            if (date.isValid()) {
+
+                dateEcheance->setDate(date);
+            }
+
+            ancienne.finish();
+        }
+
+        // FORMULAIRE
+
+        formulaire->addRow(
+            "Nom de la tâche :", champTitre);
+
+        formulaire->addRow(
+            "Description :", champDescription);
+
+        formulaire->addRow(
+            "Employé responsable :", choixEmploye);
+
+        formulaire->addRow(
+            "Statut :", choixStatut);
+
+        formulaire->addRow(
+            "Heures estimées :", heures);
+
+        formulaire->addRow(
+            "Date d'échéance :", dateEcheance);
+
+        // BOUTONS
+
         auto *actions = new QDialogButtonBox(
             QDialogButtonBox::Save |
             QDialogButtonBox::Cancel);
@@ -680,6 +1545,7 @@ DashboardWindow::DashboardWindow(
             &QDialog::reject);
 
         // ENREGISTREMENT MYSQL
+
         connect(
             actions,
             &QDialogButtonBox::accepted,
@@ -687,272 +1553,665 @@ DashboardWindow::DashboardWindow(
             [&]() {
 
                 QString nom =
-                    champNom->text().trimmed();
-
-                QString desc =
-                    champDescription
-                        ->toPlainText().trimmed();
+                    champTitre->text().trimmed();
 
                 if (nom.isEmpty()) {
 
                     QMessageBox::warning(
                         &dialogue,
-                        "Erreur",
-                        "Veuillez saisir le nom du projet.");
-
-                    return;
-                }
-
-                if (dateFin->date() < dateDebut->date()) {
-
-                    QMessageBox::warning(
-                        &dialogue,
-                        "Erreur",
-                        "La date de fin doit être "
-                        "postérieure ou égale à "
-                        "la date de début.");
-
-                    return;
-                }
-
-                QSqlDatabase db =
-                    QSqlDatabase::database();
-
-                if (!db.isValid() || !db.isOpen()) {
-
-                    QMessageBox::critical(
-                        &dialogue,
-                        "Erreur MySQL",
-                        "La connexion MySQL "
-                        "n'est pas ouverte.");
+                        "Tâche",
+                        "Veuillez saisir le nom "
+                        "de la tâche.");
 
                     return;
                 }
 
                 QSqlQuery query(db);
-                bool prepareOk = false;
+
+                bool ok = false;
 
                 if (modification) {
 
-                    prepareOk = query.prepare(
-                        "UPDATE projets SET "
-                        "nom = ?, description = ?, "
-                        "date_debut = ?, date_fin = ?, "
-                        "statut = ? WHERE id = ?");
+                    ok = query.prepare(
+                        "UPDATE taches SET "
+                        "titre = ?, description = ?, "
+                        "assigne_a = ?, statut = ?, "
+                        "heures_estimees = ?, "
+                        "date_echeance = ? "
+                        "WHERE id = ? AND projet_id = ?");
 
                 } else {
 
-                    prepareOk = query.prepare(
-                        "INSERT INTO projets "
-                        "(nom, description, "
-                        "date_debut, date_fin, statut) "
-                        "VALUES (?, ?, ?, ?, ?)");
+                    ok = query.prepare(
+                        "INSERT INTO taches "
+                        "(titre, description, assigne_a, "
+                        "statut, heures_estimees, "
+                        "date_echeance, projet_id) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)");
                 }
 
-                if (!prepareOk) {
+                if (!ok) {
 
                     QMessageBox::critical(
                         &dialogue,
-                        "Erreur SQL",
-                        "Préparation impossible :\n"
-                        + query.lastError().text());
-
-                    return;
-                }
-
-                query.addBindValue(nom);
-                query.addBindValue(desc);
-
-                query.addBindValue(
-                    dateDebut->date()
-                        .toString("yyyy-MM-dd"));
-
-                query.addBindValue(
-                    dateFin->date()
-                        .toString("yyyy-MM-dd"));
-
-                query.addBindValue(
-                    champStatut->currentData().toString());
-
-                if (modification) {
-                    query.addBindValue(idProjet);
-                }
-
-                if (!query.exec()) {
-
-                    QMessageBox::critical(
-                        &dialogue,
-                        "Erreur MySQL",
+                        "MySQL",
                         query.lastError().text());
 
                     return;
                 }
 
-                QMessageBox::information(
-                    &dialogue,
-                    "Succès",
-                    modification
-                        ? "Projet modifié avec succès !"
-                        : "Projet enregistré avec succès !");
+                query.addBindValue(nom);
+
+                query.addBindValue(
+                    champDescription
+                        ->toPlainText().trimmed());
+
+                if (choixEmploye->currentIndex() > 0) {
+
+                    query.addBindValue(
+                        choixEmploye->currentData());
+
+                } else {
+
+                    query.addBindValue(QVariant());
+                }
+
+                query.addBindValue(
+                    choixStatut->currentData());
+
+                query.addBindValue(
+                    heures->value());
+
+                query.addBindValue(
+                    dateEcheance->date()
+                        .toString("yyyy-MM-dd"));
+
+                if (modification) {
+                    query.addBindValue(idTache);
+                }
+
+                query.addBindValue(projetId);
+
+                if (!query.exec()) {
+
+                    QMessageBox::critical(
+                        &dialogue,
+                        "MySQL",
+                        query.lastError().text());
+
+                    return;
+                }
+
+                query.finish();
 
                 dialogue.accept();
             });
 
-        if (dialogue.exec() == QDialog::Accepted) {
-
-            chargerProjets();
-            actualiserAccueil();
-        }
+        return dialogue.exec() == QDialog::Accepted;
     };
 
-    // ========================================
-    // BOUTON NOUVEAU PROJET
-    // ========================================
+    // ======================================
+    // CHARGER LES TACHES DEPUIS MYSQL
+    // ======================================
 
-    connect(
-        boutonNouveau,
-        &QPushButton::clicked,
-        this,
-        [=]() {
-            ouvrirFormulaire(false, 0);
-        });
+    auto chargerListeTaches = [=]() {
 
-    // ========================================
-    // BOUTON MODIFIER
-    // ========================================
+        tableTaches->setRowCount(0);
 
-    connect(
-        boutonModifier,
-        &QPushButton::clicked,
-        this,
-        [=]() {
+        const bool projetChoisi =
+            choixProjet->currentIndex() > 0;
 
-            int ligne = tableProjets->currentRow();
+        if (boutonAjouterTache) {
 
-            if (ligne < 0 ||
-                !tableProjets->item(ligne, 0)) {
+            boutonAjouterTache->setEnabled(
+                estGestionnaire && projetChoisi);
+        }
+
+        // LE GESTIONNAIRE DOIT CHOISIR UN PROJET
+
+        if (estGestionnaire && !projetChoisi) {
+
+            messageTaches->setText(
+                "Sélectionnez un projet "
+                "pour gérer ses tâches.");
+
+            return;
+        }
+
+        // IDENTIFIER L'EMPLOYE
+
+        if (!estGestionnaire && idConnecte() <= 0) {
+
+            messageTaches->setText(
+                "Employé non identifié.");
+
+            return;
+        }
+
+        QSqlDatabase db = QSqlDatabase::database();
+
+        if (!db.isValid() || !db.isOpen()) {
+
+            messageTaches->setText(
+                "Connexion MySQL indisponible.");
+
+            return;
+        }
+
+        QSqlQuery query(db);
+
+        // REQUETE GESTIONNAIRE
+
+        if (estGestionnaire) {
+
+            if (!query.prepare(
+                    "SELECT t.id, t.titre, "
+                    "COALESCE(CONCAT(u.prenom, ' ', "
+                    "u.nom), 'Non attribuée'), "
+                    "t.statut, t.heures_estimees "
+                    "FROM taches t "
+                    "LEFT JOIN utilisateurs u "
+                    "ON u.id = t.assigne_a "
+                    "WHERE t.projet_id = ? "
+                    "ORDER BY t.id DESC")) {
+
+                messageTaches->setText(
+                    query.lastError().text());
+
                 return;
             }
 
-            bool ok = false;
+            query.addBindValue(
+                choixProjet->currentData());
 
-            qlonglong id =
-                tableProjets->item(ligne, 0)
-                    ->text().toLongLong(&ok);
+        } else {
 
-            if (!ok) {
+            // REQUETE EMPLOYE
+            // UNIQUEMENT SES PROPRES TACHES
+
+            QString sql =
+                "SELECT t.id, t.titre, "
+                "p.nom, t.statut, t.heures_estimees "
+                "FROM taches t "
+                "JOIN projets p "
+                "ON p.id = t.projet_id "
+                "WHERE t.assigne_a = ? ";
+
+            if (projetChoisi) {
+
+                sql += "AND t.projet_id = ? ";
+            }
+
+            sql += "ORDER BY t.id DESC";
+
+            if (!query.prepare(sql)) {
+
+                messageTaches->setText(
+                    query.lastError().text());
+
                 return;
             }
 
-            ouvrirFormulaire(true, id);
-        });
+            query.addBindValue(idConnecte());
 
-    // ========================================
-    // BOUTON SUPPRIMER
-    // ========================================
+            if (projetChoisi) {
 
-    connect(
-        boutonSupprimer,
-        &QPushButton::clicked,
-        this,
-        [=]() {
+                query.addBindValue(
+                    choixProjet->currentData());
+            }
+        }
 
-            if (!estGestionnaire) {
-                return;
+        if (!query.exec()) {
+
+            messageTaches->setText(
+                "Erreur MySQL : "
+                + query.lastError().text());
+
+            return;
+        }
+
+        // REMPLIR LE TABLEAU
+
+        while (query.next()) {
+
+            const qlonglong idTache =
+                query.value(0).toLongLong();
+
+            const int ligne =
+                tableTaches->rowCount();
+
+            tableTaches->insertRow(ligne);
+            tableTaches->setRowHeight(ligne, 42);
+
+            // NOM DE LA TACHE
+
+            tableTaches->setItem(
+                ligne,
+                0,
+                new QTableWidgetItem(
+                    query.value(1).toString()));
+
+            // RESPONSABLE OU PROJET
+
+            tableTaches->setItem(
+                ligne,
+                1,
+                new QTableWidgetItem(
+                    query.value(2).toString()));
+
+            // STATUT
+
+            QString statut =
+                query.value(3).toString();
+
+            auto *celluleStatut =
+                new QTableWidgetItem(
+                    texteStatutTache(statut));
+
+            celluleStatut->setBackground(
+                QBrush(couleurTache(statut)));
+
+            tableTaches->setItem(
+                ligne, 2, celluleStatut);
+
+            // HEURES
+
+            tableTaches->setItem(
+                ligne,
+                3,
+                new QTableWidgetItem(
+                    QString::number(
+                        query.value(4).toDouble(),
+                        'f', 2) + " h"));
+
+            // ACTIONS
+
+            auto *widgetActions =
+                new QWidget(tableTaches);
+
+            auto *ligneActions =
+                new QHBoxLayout(widgetActions);
+
+            ligneActions->setContentsMargins(
+                2, 0, 2, 0);
+
+            ligneActions->setSpacing(4);
+
+            // ==================================
+            // ACTIONS DU GESTIONNAIRE
+            // ==================================
+
+            if (estGestionnaire) {
+
+                auto *modifier =
+                    new QPushButton("Modifier");
+
+                auto *supprimer =
+                    new QPushButton("Supprimer");
+
+                modifier->setObjectName(
+                    "secondaryButton");
+
+                supprimer->setObjectName(
+                    "dangerButton");
+
+                modifier->setMinimumHeight(30);
+                supprimer->setMinimumHeight(30);
+
+                ligneActions->addWidget(modifier);
+                ligneActions->addWidget(supprimer);
+
+                // MODIFIER
+
+                connect(
+                    modifier,
+                    &QPushButton::clicked,
+                    this,
+                    [=]() {
+
+                        if (ouvrirFormulaireTache(
+                                idTache)) {
+
+                            QTimer::singleShot(
+                                0,
+                                this,
+                                [=]() {
+
+                                    boutonTaches->click();
+                                    actualiserAccueil();
+                                });
+                        }
+                    });
+
+                // SUPPRIMER
+
+                connect(
+                    supprimer,
+                    &QPushButton::clicked,
+                    this,
+                    [=]() {
+
+                        auto reponse =
+                            QMessageBox::question(
+                                this,
+                                "Supprimer une tâche",
+                                "Voulez-vous vraiment "
+                                "supprimer cette tâche ?",
+                                QMessageBox::Yes |
+                                QMessageBox::No,
+                                QMessageBox::No);
+
+                        if (reponse != QMessageBox::Yes) {
+                            return;
+                        }
+
+                        QSqlDatabase bdd =
+                            QSqlDatabase::database();
+
+                        QSqlQuery suppression(bdd);
+
+                        if (!suppression.prepare(
+                                "DELETE FROM taches "
+                                "WHERE id = ? "
+                                "AND projet_id = ?")) {
+
+                            QMessageBox::critical(
+                                this,
+                                "MySQL",
+                                suppression.lastError().text());
+
+                            return;
+                        }
+
+                        suppression.addBindValue(
+                            idTache);
+
+                        suppression.addBindValue(
+                            choixProjet->currentData());
+
+                        if (!suppression.exec()) {
+
+                            QMessageBox::critical(
+                                this,
+                                "MySQL",
+                                suppression.lastError().text());
+
+                            return;
+                        }
+
+                        suppression.finish();
+
+                        QTimer::singleShot(
+                            0,
+                            this,
+                            [=]() {
+
+                                boutonTaches->click();
+                                actualiserAccueil();
+                            });
+                    });
+
+            } else {
+
+                // ==================================
+                // ACTION EMPLOYE : VOIR SA TACHE
+                // ==================================
+
+                auto *voir =
+                    new QPushButton("Voir");
+
+                voir->setObjectName(
+                    "secondaryButton");
+
+                voir->setMinimumHeight(30);
+
+                ligneActions->addWidget(voir);
+
+                connect(
+                    voir,
+                    &QPushButton::clicked,
+                    this,
+                    [=]() {
+
+                        QSqlDatabase bdd =
+                            QSqlDatabase::database();
+
+                        QSqlQuery detail(bdd);
+
+                        if (!detail.prepare(
+                                "SELECT p.nom, t.titre, "
+                                "t.description, t.statut, "
+                                "t.heures_estimees, "
+                                "t.date_echeance "
+                                "FROM taches t "
+                                "JOIN projets p "
+                                "ON p.id = t.projet_id "
+                                "WHERE t.id = ? "
+                                "AND t.assigne_a = ?")) {
+
+                            QMessageBox::critical(
+                                this,
+                                "MySQL",
+                                detail.lastError().text());
+
+                            return;
+                        }
+
+                        detail.addBindValue(idTache);
+
+                        detail.addBindValue(
+                            idConnecte());
+
+                        if (!detail.exec() ||
+                            !detail.next()) {
+
+                            QMessageBox::warning(
+                                this,
+                                "Tâche",
+                                "Tâche introuvable.");
+
+                            return;
+                        }
+
+                        QString informations =
+                            "Projet : "
+                            + detail.value(0).toString()
+                            + "\nTâche : "
+                            + detail.value(1).toString()
+                            + "\nDescription : "
+                            + detail.value(2).toString()
+                            + "\nStatut : "
+                            + texteStatutTache(
+                                detail.value(3).toString())
+                            + "\nHeures estimées : "
+                            + QString::number(
+                                detail.value(4).toDouble(),
+                                'f', 2)
+                            + " h\nÉchéance : "
+                            + detail.value(5).toString();
+
+                        detail.finish();
+
+                        QMessageBox::information(
+                            this,
+                            "Détails de la tâche",
+                            informations);
+                    });
             }
 
-            int ligne = tableProjets->currentRow();
+            tableTaches->setCellWidget(
+                ligne, 4, widgetActions);
+        }
 
-            if (ligne < 0 ||
-                !tableProjets->item(ligne, 0)) {
-                return;
-            }
+        query.finish();
 
-            bool ok = false;
+        messageTaches->setText(
+            QString("%1 tâche(s) affichée(s).")
+                .arg(tableTaches->rowCount()));
+    };
 
-            qlonglong id =
-                tableProjets->item(ligne, 0)
-                    ->text().toLongLong(&ok);
+    // ======================================
+    // CHARGER LES PROJETS DANS TACHES
+    // ======================================
 
-            if (!ok) {
-                return;
-            }
+    auto chargerChoixProjets = [=]() {
 
-            QString nom =
-                tableProjets->item(ligne, 1)->text();
+        QVariant ancienneSelection;
 
-            auto reponse = QMessageBox::question(
-                this,
-                "Confirmer la suppression",
-                QString(
-                    "Voulez-vous vraiment supprimer "
-                    "le projet « %1 » ?").arg(nom),
-                QMessageBox::Yes | QMessageBox::No,
-                QMessageBox::No);
+        if (choixProjet->currentIndex() > 0) {
 
-            if (reponse != QMessageBox::Yes) {
-                return;
-            }
+            ancienneSelection =
+                choixProjet->currentData();
+        }
 
-            QSqlDatabase db =
-                QSqlDatabase::database();
+        QString erreur;
+
+        {
+            QSignalBlocker bloc(choixProjet);
+
+            choixProjet->clear();
+
+            choixProjet->addItem(
+                estGestionnaire
+                    ? "Sélectionner un projet"
+                    : "Tous mes projets");
+
+            QSqlDatabase db = QSqlDatabase::database();
 
             if (!db.isValid() || !db.isOpen()) {
 
-                QMessageBox::critical(
-                    this,
-                    "Erreur MySQL",
-                    "La connexion MySQL n'est pas ouverte.");
+                erreur = "Connexion MySQL indisponible.";
 
-                return;
+            } else {
+
+                QSqlQuery query(db);
+
+                if (estGestionnaire) {
+
+                    if (!query.exec(
+                            "SELECT id, nom "
+                            "FROM projets "
+                            "ORDER BY nom")) {
+
+                        erreur =
+                            query.lastError().text();
+                    }
+
+                } else if (idConnecte() <= 0) {
+
+                    erreur = "Employé non identifié.";
+
+                } else if (!query.prepare(
+                               "SELECT DISTINCT "
+                               "p.id, p.nom "
+                               "FROM projets p "
+                               "JOIN taches t "
+                               "ON t.projet_id = p.id "
+                               "WHERE t.assigne_a = ? "
+                               "ORDER BY p.nom")) {
+
+                    erreur =
+                        query.lastError().text();
+
+                } else {
+
+                    query.addBindValue(idConnecte());
+
+                    if (!query.exec()) {
+
+                        erreur =
+                            query.lastError().text();
+                    }
+                }
+
+                if (erreur.isEmpty()) {
+
+                    while (query.next()) {
+
+                        choixProjet->addItem(
+                            query.value(1).toString(),
+                            query.value(0));
+                    }
+                }
+
+                query.finish();
             }
 
-            QSqlQuery query(db);
+            if (!ancienneSelection.isNull()) {
 
-            if (!query.prepare(
-                "DELETE FROM projets WHERE id = ?")) {
+                int index =
+                    choixProjet->findData(
+                        ancienneSelection);
 
-                QMessageBox::critical(
-                    this,
-                    "Erreur SQL",
-                    query.lastError().text());
+                if (index > 0) {
 
-                return;
+                    choixProjet->setCurrentIndex(index);
+                }
             }
+        }
 
-            query.addBindValue(id);
+        if (!erreur.isEmpty()) {
 
-            if (!query.exec()) {
+            tableTaches->setRowCount(0);
 
-                QMessageBox::critical(
-                    this,
-                    "Erreur MySQL",
-                    query.lastError().text());
+            messageTaches->setText(
+                "Erreur MySQL : " + erreur);
 
-                return;
-            }
+            return;
+        }
 
-            QMessageBox::information(
-                this,
-                "Succès",
-                "Projet supprimé avec succès !");
+        chargerListeTaches();
+    };
 
-            chargerProjets();
-            actualiserAccueil();
+    // ======================================
+    // CHANGEMENT DE PROJET
+    // ======================================
+
+    connect(
+        choixProjet,
+        &QComboBox::currentIndexChanged,
+        this,
+        [=](int) {
+
+            chargerListeTaches();
         });
 
-    // ========================================
-    // AUTRES PAGES
-    // ========================================
+    // ======================================
+    // AJOUTER UNE TACHE
+    // ======================================
+
+    if (boutonAjouterTache) {
+
+        connect(
+            boutonAjouterTache,
+            &QPushButton::clicked,
+            this,
+            [=]() {
+
+                if (ouvrirFormulaireTache(0)) {
+
+                    chargerListeTaches();
+                    actualiserAccueil();
+                }
+            });
+    }
+
+    // ======================================
+    // FEUILLES DE TEMPS ET APPROBATIONS
+    // ======================================
 
     auto creerPage = [](const QString &texte) {
 
         auto *page = new QWidget;
+
         auto *layout = new QVBoxLayout(page);
 
         auto *message = new QLabel(texte);
+
         message->setObjectName("sectionTitle");
         message->setAlignment(Qt::AlignCenter);
+
+        message->setWordWrap(true);
 
         layout->addWidget(message);
 
@@ -960,22 +2219,27 @@ DashboardWindow::DashboardWindow(
     };
 
     pages->addWidget(
-        creerPage("Gestion des tâches"));
-
-    pages->addWidget(
         creerPage("Gestion des feuilles de temps"));
 
+    // Le gestionnaire approuvera les feuilles.
+    // L'employe pourra suivre leur etat.
+
     pages->addWidget(
-        creerPage("Approbation des feuilles de temps"));
+        creerPage(
+            estGestionnaire
+                ? "Approbation des feuilles de temps "
+                  "(à venir)"
+                : "Suivi de mes approbations "
+                  "(à venir)"));
 
     layoutContenu->addWidget(pages, 1);
 
     principal->addWidget(menu);
     principal->addWidget(contenu, 1);
 
-    // ========================================
+    // ======================================
     // NAVIGATION
-    // ========================================
+    // ======================================
 
     connect(
         boutonAccueil,
@@ -984,7 +2248,9 @@ DashboardWindow::DashboardWindow(
         [=]() {
 
             pages->setCurrentIndex(0);
+
             titre->setText("Tableau de bord");
+
             actualiserAccueil();
         });
 
@@ -995,7 +2261,9 @@ DashboardWindow::DashboardWindow(
         [=]() {
 
             pages->setCurrentIndex(1);
+
             titre->setText("Projets");
+
             chargerProjets();
         });
 
@@ -1006,7 +2274,10 @@ DashboardWindow::DashboardWindow(
         [=]() {
 
             pages->setCurrentIndex(2);
+
             titre->setText("Tâches");
+
+            chargerChoixProjets();
         });
 
     connect(
@@ -1016,8 +2287,11 @@ DashboardWindow::DashboardWindow(
         [=]() {
 
             pages->setCurrentIndex(3);
+
             titre->setText("Feuilles de temps");
         });
+
+    // APPROBATIONS VISIBLE POUR LES DEUX ROLES
 
     connect(
         boutonApprobations,
@@ -1026,15 +2300,13 @@ DashboardWindow::DashboardWindow(
         [=]() {
 
             pages->setCurrentIndex(4);
+
             titre->setText("Approbations");
         });
 
-    // CHARGER LES STATISTIQUES AU DEMARRAGE
-    actualiserAccueil();
-
-    // ========================================
-    // DECONNEXION FONCTIONNELLE
-    // ========================================
+    // ======================================
+    // DECONNEXION
+    // ======================================
 
     connect(
         boutonDeconnexion,
@@ -1045,29 +2317,30 @@ DashboardWindow::DashboardWindow(
             auto reponse = QMessageBox::question(
                 this,
                 "Déconnexion",
-                "Voulez-vous vraiment vous déconnecter ?",
-                QMessageBox::Yes | QMessageBox::No,
+                "Voulez-vous vraiment "
+                "vous déconnecter ?",
+                QMessageBox::Yes |
+                QMessageBox::No,
                 QMessageBox::No);
 
             if (reponse != QMessageBox::Yes) {
                 return;
             }
 
-            // Revenir a la fenetre de connexion
-            auto *fenetreConnexion = new AuthWindow();
+            auto *fenetreConnexion =
+                new AuthWindow();
 
             fenetreConnexion->setAttribute(
                 Qt::WA_DeleteOnClose);
 
             fenetreConnexion->show();
 
-            // Fermer le tableau de bord
             this->close();
         });
 
-    // ========================================
+    // ======================================
     // APPARENCE
-    // ========================================
+    // ======================================
 
     setStyleSheet(R"(
         QWidget#dashboardRoot {
@@ -1188,12 +2461,17 @@ DashboardWindow::DashboardWindow(
             background-color: #12366E;
         }
 
+        QPushButton#primaryButton:disabled {
+            background-color: #A8BACF;
+            color: #EDF2F8;
+        }
+
         QPushButton#secondaryButton {
             background-color: #E8EEF8;
             color: #12366E;
             border: 1px solid #B9CAE2;
             border-radius: 7px;
-            padding: 10px 14px;
+            padding: 5px 8px;
             font-weight: bold;
         }
 
@@ -1202,7 +2480,7 @@ DashboardWindow::DashboardWindow(
             color: white;
             border: none;
             border-radius: 7px;
-            padding: 10px 14px;
+            padding: 5px 8px;
             font-weight: bold;
         }
 
@@ -1229,4 +2507,15 @@ DashboardWindow::DashboardWindow(
             border: none;
         }
     )");
+
+    // L'identifiant de l'employe est ajoute
+    // par AuthWindow apres la construction.
+
+    QTimer::singleShot(
+        0,
+        this,
+        [=]() {
+
+            actualiserAccueil();
+        });
 }

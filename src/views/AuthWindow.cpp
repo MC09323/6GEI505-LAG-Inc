@@ -18,6 +18,7 @@
 #include <QStackedWidget>
 #include <QStringList>
 #include <QVBoxLayout>
+#include <QVariant>
 
 namespace {
 
@@ -134,7 +135,9 @@ void ajouterChamp(QVBoxLayout *layout,
 
 }
 
+// ==========================================
 // FENETRE D'AUTHENTIFICATION
+// ==========================================
 
 AuthWindow::AuthWindow(QWidget *parent)
     : QWidget(parent)
@@ -150,7 +153,9 @@ AuthWindow::AuthWindow(QWidget *parent)
     principal->setContentsMargins(35, 25, 35, 25);
     principal->setSpacing(15);
 
+    // ======================================
     // EN-TETE
+    // ======================================
 
     auto *entete = new QFrame;
     entete->setObjectName("topBar");
@@ -173,7 +178,9 @@ AuthWindow::AuthWindow(QWidget *parent)
 
     principal->addWidget(entete);
 
+    // ======================================
     // PAGE DE CONNEXION
+    // ======================================
 
     auto *pages = new QStackedWidget;
     principal->addWidget(pages, 1);
@@ -275,7 +282,9 @@ AuthWindow::AuthWindow(QWidget *parent)
 
     pages->addWidget(pageConnexion);
 
+    // ======================================
     // PAGE D'INSCRIPTION
+    // ======================================
 
     auto *pageInscription = new QWidget;
 
@@ -361,7 +370,9 @@ AuthWindow::AuthWindow(QWidget *parent)
     pages->addWidget(pageInscription);
     pages->setCurrentWidget(pageConnexion);
 
+    // ======================================
     // APPARENCE
+    // ======================================
 
     setStyleSheet(R"(
         QWidget#authRoot {
@@ -458,7 +469,9 @@ AuthWindow::AuthWindow(QWidget *parent)
         }
     )");
 
+    // ======================================
     // NAVIGATION
+    // ======================================
 
     connect(
         boutonCreerCompte, &QPushButton::clicked,
@@ -474,7 +487,9 @@ AuthWindow::AuthWindow(QWidget *parent)
             courrielConnexion->setFocus();
         });
 
+    // ======================================
     // INSCRIPTION MYSQL
+    // ======================================
 
     connect(
         boutonInscription, &QPushButton::clicked,
@@ -576,7 +591,9 @@ AuthWindow::AuthWindow(QWidget *parent)
             motDePasseConnexion->setFocus();
         });
 
+    // ======================================
     // CONNEXION MYSQL ET TABLEAU DE BORD
+    // ======================================
 
     connect(
         boutonConnexion, &QPushButton::clicked,
@@ -603,8 +620,10 @@ AuthWindow::AuthWindow(QWidget *parent)
 
             QSqlQuery requete;
 
+            // Recuperer aussi l'identifiant MySQL.
             if (!requete.prepare(
-                "SELECT prenom, mot_de_passe_hash, actif, role "
+                "SELECT prenom, mot_de_passe_hash, "
+                "actif, role, id "
                 "FROM utilisateurs "
                 "WHERE courriel = ? LIMIT 1")) {
 
@@ -642,7 +661,12 @@ AuthWindow::AuthWindow(QWidget *parent)
                 requete.value(0).toString();
 
             const QString roleUtilisateur =
-                requete.value(3).toString().trimmed().toLower();
+                requete.value(3).toString()
+                    .trimmed().toLower();
+
+            // Identifiant unique de l'utilisateur.
+            const qlonglong idUtilisateur =
+                requete.value(4).toLongLong();
 
             requete.finish();
 
@@ -651,7 +675,8 @@ AuthWindow::AuthWindow(QWidget *parent)
 
                 QMessageBox::critical(
                     this, "Connexion",
-                    "Le rôle de ce compte est invalide dans MySQL.");
+                    "Le rôle de ce compte est invalide "
+                    "dans MySQL.");
                 return;
             }
 
@@ -666,6 +691,11 @@ AuthWindow::AuthWindow(QWidget *parent)
 
             auto *tableauDeBord = new DashboardWindow(
                 prenomUtilisateur, roleUtilisateur);
+
+            // Memoriser l'identifiant de connexion.
+            tableauDeBord->setProperty(
+                "utilisateurId",
+                QVariant::fromValue(idUtilisateur));
 
             tableauDeBord->setAttribute(
                 Qt::WA_DeleteOnClose);
