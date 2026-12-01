@@ -20,6 +20,8 @@ add_executable(LAG_Inc
         src/views/AuthWindow.h
         src/views/DashboardWindow.cpp
         src/views/DashboardWindow.h
+        src/views/ProjectTemplates.cpp
+        src/views/ProjectTemplates.h
 )
 
 # Liaison avec Qt Widgets et Qt SQL

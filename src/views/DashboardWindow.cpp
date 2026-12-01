@@ -1,6 +1,7 @@
 
 #include "DashboardWindow.h"
 #include "AuthWindow.h"
+#include "ProjectTemplates.h"
 #include "../security/PasswordHash.h"
 #include <QCheckBox>
 #include <QRegularExpression>
@@ -697,6 +698,10 @@ DashboardWindow::DashboardWindow(
     ligneProjets->addWidget(boutonNouveau);
     ligneProjets->addWidget(boutonModifier);
     ligneProjets->addWidget(boutonSupprimer);
+    auto *boutonModeles = new QPushButton("Modèles de projets");
+    boutonModeles->setObjectName("secondaryButton");
+    ligneProjets->addWidget(boutonModeles);
+    boutonModeles->setVisible(estGestionnaire);
 
     layoutProjets->addLayout(ligneProjets);
 
@@ -841,6 +846,11 @@ DashboardWindow::DashboardWindow(
     // ======================================
     // CREER OU MODIFIER UN PROJET
     // ======================================
+
+    connect(boutonModeles, &QPushButton::clicked, this, [=]() {
+        if (!estGestionnaire || !sessionValide()) { refusModification(); return; }
+        if (ouvrirModelesProjets(this, idConnecte(), estAdministrateur)) { chargerProjets(); actualiserAccueil(); }
+    });
 
     auto ouvrirFormulaireProjet =
         [=](bool modification, qlonglong idProjet) {
