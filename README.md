@@ -11,6 +11,10 @@ Application de gestion de projets et du temps, C++17, Qt 6 Widgets/Sql et MySQL.
 
 ## État de développement
 
-Cette branche intègre les travaux du sprint 4 et prépare leur validation. Les écrans de connexion, projets et tâches restent à tester sur Windows avec une vraie base MySQL. Le rôle administrateur, le contrôle de propriété des projets, la hiérarchie des tâches, les modèles, les feuilles de temps et l'approbation restent à compléter. La sélection du rôle gestionnaire à l'inscription doit être revue lors de l'intégration de l'administrateur.
+Cette branche intègre les travaux du sprint 4 et prépare leur validation. Les écrans de connexion, projets et tâches restent à tester sur Windows avec une vraie base MySQL. Le rôle administrateur et la gestion des comptes sont ajoutés, mais restent à tester. Le contrôle de propriété des projets, la hiérarchie des tâches, les modèles, les feuilles de temps et l'approbation restent à compléter. L'inscription publique crée uniquement un compte Employé.
 
 Les rapports et maquettes antérieurs sont conservés dans docs/ et sprint_reports/.
+
+## Initialisation de l'administrateur (US-01)
+
+Sur une base existante, sauvegarder puis exécuter `sql/02_role_administrateur.sql`. Sur une installation neuve, le schéma 01 contient déjà les trois rôles. Créer un compte dédié depuis l'écran d'inscription et, dans MySQL Workbench, attribuer le rôle administrateur à ce seul compte en adaptant la requête commentée du script 02. Ne pas publier son mot de passe. Se reconnecter pour voir le menu Utilisateurs. Tester création, modification, désactivation et refus d'accès des comptes employés. La gestion des sessions déjà ouvertes après un changement de rôle reste à renforcer ; ne pas utiliser cette version comme système de sécurité de production.

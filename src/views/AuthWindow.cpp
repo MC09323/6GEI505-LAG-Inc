@@ -1,6 +1,7 @@
 
 #include "AuthWindow.h"
 #include "DashboardWindow.h"
+#include "../security/PasswordHash.h"
 
 #include <QComboBox>
 #include <QCryptographicHash>
@@ -22,69 +23,7 @@
 
 namespace {
 
-QString hacherMotDePasse(const QString &motDePasse,
-                         const QByteArray &sel)
-{
-    QByteArray valeur = sel + motDePasse.toUtf8();
-
-    for (int i = 0; i < 120000; ++i) {
-        valeur = QCryptographicHash::hash(
-            valeur, QCryptographicHash::Sha256);
-    }
-
-    return QStringLiteral("sha256-120000$")
-           + QString::fromLatin1(sel.toHex())
-           + QStringLiteral("$")
-           + QString::fromLatin1(valeur.toHex());
-}
-
-QString nouveauHash(const QString &motDePasse)
-{
-    QByteArray sel(16, '\0');
-
-    for (int i = 0; i < sel.size(); ++i) {
-        sel[i] = char(
-            QRandomGenerator::system()->generate() & 0xff);
-    }
-
-    return hacherMotDePasse(motDePasse, sel);
-}
-
-bool verifierMotDePasse(const QString &motDePasse,
-                        const QString &stocke)
-{
-    const QStringList parties = stocke.split('$');
-
-    if (parties.size() != 3 ||
-        parties[0] != QStringLiteral("sha256-120000")) {
-        return false;
-    }
-
-    const QByteArray sel =
-        QByteArray::fromHex(parties[1].toLatin1());
-
-    if (sel.size() != 16) {
-        return false;
-    }
-
-    const QByteArray attendu =
-        hacherMotDePasse(motDePasse, sel).toUtf8();
-
-    const QByteArray obtenu = stocke.toUtf8();
-
-    if (attendu.size() != obtenu.size()) {
-        return false;
-    }
-
-    unsigned char difference = 0;
-
-    for (int i = 0; i < attendu.size(); ++i) {
-        difference |= static_cast<unsigned char>(
-            attendu[i] ^ obtenu[i]);
-    }
-
-    return difference == 0;
-}
+using namespace LagAuth;
 
 bool baseDisponible(QWidget *parent)
 {
@@ -321,10 +260,7 @@ AuthWindow::AuthWindow(QWidget *parent)
     auto *nom = creerChamp("Entrez votre nom");
     auto *courriel = creerChamp("exemple@laginc.com");
 
-    auto *role = new QComboBox;
-    role->addItem("Employé");
-    role->addItem("Gestionnaire");
-    role->setMinimumHeight(38);
+    // Les inscriptions publiques sont toujours des comptes employés.
 
     auto *motDePasse =
         creerChamp("Entrez un mot de passe", true);
@@ -349,7 +285,7 @@ AuthWindow::AuthWindow(QWidget *parent)
     ajouterChamp(layoutInscription, "Prénom", prenom);
     ajouterChamp(layoutInscription, "Nom", nom);
     ajouterChamp(layoutInscription, "Courriel", courriel);
-    ajouterChamp(layoutInscription, "Rôle", role);
+    layoutInscription->addWidget(new QLabel("Rôle : Employé"));
 
     ajouterChamp(
         layoutInscription, "Mot de passe", motDePasse);
@@ -563,9 +499,7 @@ AuthWindow::AuthWindow(QWidget *parent)
             requete.addBindValue(email);
             requete.addBindValue(nouveauHash(mdp));
 
-            requete.addBindValue(
-                role->currentIndex() == 1
-                    ? "gestionnaire" : "employe");
+            requete.addBindValue(QStringLiteral("employe"));
 
             if (!requete.exec()) {
                 QMessageBox::warning(
@@ -671,7 +605,8 @@ AuthWindow::AuthWindow(QWidget *parent)
             requete.finish();
 
             if (roleUtilisateur != "gestionnaire" &&
-                roleUtilisateur != "employe") {
+                roleUtilisateur != "employe" &&
+                roleUtilisateur != "administrateur") {
 
                 QMessageBox::critical(
                     this, "Connexion",
@@ -682,7 +617,7 @@ AuthWindow::AuthWindow(QWidget *parent)
 
             const QString roleAffiche =
                 roleUtilisateur == "gestionnaire"
-                    ? "Gestionnaire" : "Employé";
+                    ? "Gestionnaire" : (roleUtilisateur == "administrateur" ? "Administrateur" : "Employé");
 
             QMessageBox::information(
                 this, "Connexion",

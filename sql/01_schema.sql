@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
 
     mot_de_passe_hash VARCHAR(255) NOT NULL,
 
-    role ENUM('employe', 'gestionnaire')
+    role ENUM('employe', 'gestionnaire', 'administrateur')
     NOT NULL DEFAULT 'employe',
 
     actif BOOLEAN NOT NULL DEFAULT TRUE,

@@ -1,6 +1,9 @@
 
 #include "DashboardWindow.h"
 #include "AuthWindow.h"
+#include "../security/PasswordHash.h"
+#include <QCheckBox>
+#include <QRegularExpression>
 
 #include <QAbstractItemView>
 #include <QBrush>
@@ -118,9 +121,8 @@ DashboardWindow::DashboardWindow(
     QWidget *parent)
     : QWidget(parent)
 {
-    const bool estGestionnaire =
-        roleUtilisateur.trimmed().toLower()
-        == "gestionnaire";
+    const bool estAdministrateur = roleUtilisateur.trimmed().toLower() == "administrateur";
+    const bool estGestionnaire = estAdministrateur || roleUtilisateur.trimmed().toLower() == "gestionnaire";
 
     setWindowTitle("LAG Inc. - Tableau de bord");
     resize(1200, 750);
@@ -180,6 +182,10 @@ DashboardWindow::DashboardWindow(
     auto *boutonDeconnexion =
         new QPushButton("Déconnexion");
 
+    auto *boutonUtilisateurs = new QPushButton("Utilisateurs");
+    boutonUtilisateurs->setObjectName("menuButton");
+    boutonUtilisateurs->setMinimumHeight(45);
+
     const QList<QPushButton *> boutons = {
         boutonAccueil,
         boutonProjets,
@@ -194,6 +200,14 @@ DashboardWindow::DashboardWindow(
         layoutMenu->addWidget(bouton);
     }
 
+    if (estAdministrateur) layoutMenu->insertWidget(layoutMenu->indexOf(boutonAccueil) + 1, boutonUtilisateurs);
+    else { boutonUtilisateurs->setParent(menu); boutonUtilisateurs->hide(); }
+    if (!estGestionnaire) {
+        boutonProjets->setText("Mes projets");
+        boutonTaches->setText("Mes tâches");
+        boutonTemps->setText("Mes feuilles de temps");
+        boutonApprobations->hide();
+    }
     layoutMenu->addStretch();
 
     boutonDeconnexion->setObjectName("logoutButton");
@@ -221,9 +235,8 @@ DashboardWindow::DashboardWindow(
     layoutContenu->setSpacing(20);
 
     auto *salutation = new QLabel(
-        estGestionnaire
-            ? "Bonjour, Gestionnaire"
-            : "Bonjour, Employé");
+        estAdministrateur ? "Bonjour, Administrateur" :
+        (estGestionnaire ? "Bonjour, Gestionnaire" : "Bonjour, Employé"));
 
     salutation->setObjectName("roleGreeting");
     salutation->setAlignment(Qt::AlignRight);
@@ -267,7 +280,7 @@ DashboardWindow::DashboardWindow(
     layoutAccueil->setSpacing(22);
 
     auto *resume = new QLabel(
-        estGestionnaire
+        estAdministrateur ? "Vue d'ensemble de LAG Inc." : estGestionnaire
             ? "Vue d'ensemble des projets"
             : "Vue d'ensemble de mes activités");
 
@@ -365,6 +378,10 @@ DashboardWindow::DashboardWindow(
     messageAccueil->setWordWrap(true);
 
     layoutAccueil->addWidget(messageAccueil);
+    auto *resumeComptes = new QLabel;
+    resumeComptes->setWordWrap(true);
+    resumeComptes->setVisible(estAdministrateur);
+    layoutAccueil->addWidget(resumeComptes);
     layoutAccueil->addStretch();
 
     pages->addWidget(accueil);
@@ -389,6 +406,14 @@ DashboardWindow::DashboardWindow(
                 "Connexion MySQL indisponible.");
 
             return;
+        }
+
+        if (estAdministrateur) {
+            QSqlQuery comptes(db);
+            if (comptes.exec("SELECT COUNT(*), COALESCE(SUM(actif = 1), 0), COALESCE(SUM(role = 'gestionnaire'), 0) FROM utilisateurs") && comptes.next()) {
+                resumeComptes->setText(QString("Utilisateurs : %1 | Comptes actifs : %2 | Gestionnaires : %3")
+                    .arg(comptes.value(0).toString(), comptes.value(1).toString(), comptes.value(2).toString()));
+            } else resumeComptes->setText("Impossible de charger les comptes.");
         }
 
         // ACCUEIL DU GESTIONNAIRE
@@ -2231,6 +2256,144 @@ DashboardWindow::DashboardWindow(
                   "(à venir)"
                 : "Suivi de mes approbations "
                   "(à venir)"));
+
+
+    // Module réservé à l'administrateur (US-01).
+    if (estAdministrateur) {
+        auto *pageUtilisateurs = new QWidget;
+        auto *layoutUtilisateurs = new QVBoxLayout(pageUtilisateurs);
+        auto *actions = new QHBoxLayout;
+        auto *ajouter = new QPushButton("Ajouter un utilisateur");
+        auto *modifier = new QPushButton("Modifier / désactiver");
+        actions->addWidget(ajouter);
+        actions->addWidget(modifier);
+        actions->addStretch();
+        layoutUtilisateurs->addLayout(actions);
+        auto *table = new QTableWidget;
+        preparerTable(table, QStringList{"ID", "Prénom", "Nom", "Courriel", "Rôle", "Actif"});
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+        layoutUtilisateurs->addWidget(table);
+        auto *etat = new QLabel;
+        etat->setWordWrap(true);
+        layoutUtilisateurs->addWidget(etat);
+        const int indexUtilisateurs = pages->addWidget(pageUtilisateurs);
+
+        // Revérifier le compte actif avant toute consultation ou mutation.
+        auto adminAutorise = [=]() -> bool {
+            QSqlQuery q;
+            q.prepare("SELECT COUNT(*) FROM utilisateurs WHERE id = ? AND actif = 1 AND role = 'administrateur'");
+            q.addBindValue(idConnecte());
+            if (!q.exec() || !q.next() || q.value(0).toInt() != 1) {
+                QMessageBox::warning(this, "Accès", "Accès administrateur non autorisé.");
+                return false;
+            }
+            return true;
+        };
+        auto charger = [=]() {
+            table->setRowCount(0);
+            if (!adminAutorise()) return;
+            QSqlQuery q;
+            if (!q.exec("SELECT id, prenom, nom, courriel, role, actif FROM utilisateurs ORDER BY id")) {
+                etat->setText(q.lastError().text());
+                return;
+            }
+            while (q.next()) {
+                int ligne = table->rowCount();
+                table->insertRow(ligne);
+                for (int i = 0; i < 6; ++i)
+                    table->setItem(ligne, i, new QTableWidgetItem(i == 5 ? (q.value(i).toBool() ? "Oui" : "Non") : q.value(i).toString()));
+            }
+            etat->setText(QString("%1 utilisateur(s)").arg(table->rowCount()));
+        };
+        auto formulaire = [=](bool edition) {
+            if (!adminAutorise()) return;
+            qlonglong id = 0;
+            if (edition) {
+                const int ligne = table->currentRow();
+                if (ligne < 0 || !table->item(ligne, 0)) {
+                    QMessageBox::information(this, "Utilisateurs", "Sélectionnez un compte.");
+                    return;
+                }
+                id = table->item(ligne, 0)->text().toLongLong();
+                if (id == idConnecte()) {
+                    QMessageBox::warning(this, "Utilisateurs", "La modification de votre propre compte est bloquée dans ce module.");
+                    return;
+                }
+            }
+            QDialog dialogue(this);
+            dialogue.setWindowTitle(edition ? "Modifier un utilisateur" : "Ajouter un utilisateur");
+            auto *form = new QFormLayout(&dialogue);
+            auto *prenom = new QLineEdit;
+            auto *nom = new QLineEdit;
+            auto *email = new QLineEdit;
+            auto *role = new QComboBox;
+            role->addItem("Employé", "employe");
+            role->addItem("Gestionnaire", "gestionnaire");
+            role->addItem("Administrateur", "administrateur");
+            auto *actif = new QCheckBox("Compte actif");
+            actif->setChecked(true);
+            auto *mdp = new QLineEdit;
+            mdp->setEchoMode(QLineEdit::Password);
+            prenom->setMaxLength(80);
+            nom->setMaxLength(80);
+            email->setMaxLength(254);
+            form->addRow("Prénom", prenom);
+            form->addRow("Nom", nom);
+            form->addRow("Courriel", email);
+            form->addRow("Rôle", role);
+            form->addRow("État", actif);
+            if (!edition) form->addRow("Mot de passe initial", mdp);
+            else mdp->hide();
+            if (edition) {
+                QSqlQuery q;
+                q.prepare("SELECT prenom, nom, courriel, role, actif FROM utilisateurs WHERE id = ?");
+                q.addBindValue(id);
+                if (!q.exec() || !q.next()) {
+                    QMessageBox::warning(this, "Utilisateurs", "Compte introuvable.");
+                    return;
+                }
+                prenom->setText(q.value(0).toString());
+                nom->setText(q.value(1).toString());
+                email->setText(q.value(2).toString());
+                role->setCurrentIndex(role->findData(q.value(3).toString()));
+                actif->setChecked(q.value(4).toBool());
+            }
+            auto *boutons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+            form->addRow(boutons);
+            QObject::connect(boutons, &QDialogButtonBox::rejected, &dialogue, &QDialog::reject);
+            QObject::connect(boutons, &QDialogButtonBox::accepted, &dialogue, [&, id, edition]() {
+                const QString p = prenom->text().trimmed(), n = nom->text().trimmed(), e = email->text().trimmed().toLower();
+                const QRegularExpression format(QStringLiteral(R"(^[^\s@]+@[^\s@]+\.[^\s@]+$)"));
+                if (p.isEmpty() || n.isEmpty() || !format.match(e).hasMatch() || role->currentIndex() < 0 ||
+                    (!edition && mdp->text().size() < 8)) {
+                    QMessageBox::warning(&dialogue, "Validation", "Vérifiez les champs et le mot de passe (8 caractères minimum).");
+                    return;
+                }
+                if (!adminAutorise()) return;
+                QSqlQuery q;
+                const bool ok = edition
+                    ? q.prepare("UPDATE utilisateurs SET prenom=?, nom=?, courriel=?, role=?, actif=? WHERE id=? AND id<>?")
+                    : q.prepare("INSERT INTO utilisateurs (prenom,nom,courriel,role,actif,mot_de_passe_hash) VALUES (?,?,?,?,?,?)");
+                if (!ok) { QMessageBox::warning(&dialogue, "MySQL", q.lastError().text()); return; }
+                q.addBindValue(p); q.addBindValue(n); q.addBindValue(e);
+                q.addBindValue(role->currentData()); q.addBindValue(actif->isChecked());
+                if (edition) { q.addBindValue(id); q.addBindValue(idConnecte()); }
+                else q.addBindValue(LagAuth::nouveauHash(mdp->text()));
+                if (!q.exec()) { QMessageBox::warning(&dialogue, "MySQL", q.lastError().text()); return; }
+                dialogue.accept();
+            });
+            if (dialogue.exec() == QDialog::Accepted) { charger(); actualiserAccueil(); }
+        };
+        connect(ajouter, &QPushButton::clicked, this, [=]() { formulaire(false); });
+        connect(modifier, &QPushButton::clicked, this, [=]() { formulaire(true); });
+        connect(boutonUtilisateurs, &QPushButton::clicked, this, [=]() {
+            pages->setCurrentIndex(indexUtilisateurs);
+            titre->setText("Utilisateurs");
+            charger();
+        });
+    }
 
     layoutContenu->addWidget(pages, 1);
 
