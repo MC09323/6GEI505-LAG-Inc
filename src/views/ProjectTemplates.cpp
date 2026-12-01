@@ -252,7 +252,10 @@ bool ouvrirModelesProjets(QWidget *parent, qlonglong utilisateurId, bool adminis
             p.addBindValue(nom->text().trimmed()); p.addBindValue(desc->text()); p.addBindValue(debut->date()); p.addBindValue(fin->date());
             p.addBindValue(code->text().trimmed()); p.addBindValue(budget->value()); p.addBindValue(resp);
             if (!p.exec()) { echec(p.lastError().text()); return; }
-            const qlonglong nouveauProjet = p.lastInsertId().toLongLong(); p.finish();
+            p.finish();
+            QSqlQuery idProjet(db);
+            if (!idProjet.exec("SELECT LAST_INSERT_ID()") || !idProjet.next()) { echec("Impossible de récupérer le nouvel identifiant."); return; }
+            const qlonglong nouveauProjet = idProjet.value(0).toLongLong(); idProjet.finish();
             if (nouveauProjet <= 0) { echec("Identifiant du nouveau projet absent."); return; }
             QHash<QString, qlonglong> nouveauxIds;
             for (const QString &ancien : ordre) {
@@ -267,7 +270,10 @@ bool ouvrirModelesProjets(QWidget *parent, qlonglong utilisateurId, bool adminis
                 const QDate date = o.contains("decalage") ? debut->date().addDays(o.value("decalage").toInt()) : QDate();
                 t.addBindValue(date.isValid() ? QVariant(date) : QVariant());
                 if (!t.exec()) { echec(t.lastError().text()); return; }
-                const qlonglong nouveauId = t.lastInsertId().toLongLong(); t.finish();
+                t.finish();
+                QSqlQuery idTache(db);
+                if (!idTache.exec("SELECT LAST_INSERT_ID()") || !idTache.next()) { echec("Impossible de récupérer l'identifiant de la tâche."); return; }
+                const qlonglong nouveauId = idTache.value(0).toLongLong(); idTache.finish();
                 if (nouveauId <= 0) { echec("Identifiant de tâche absent."); return; }
                 nouveauxIds.insert(ancien, nouveauId);
             }

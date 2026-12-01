@@ -4,7 +4,7 @@ Application de gestion de projets et du temps, C++17, Qt 6 Widgets/Sql et MySQL.
 
 ## Démarrage (Windows / CLion)
 
-1. Installer Qt 6 (Widgets, Sql et pilote QMYSQL compatible avec le compilateur), CMake et MySQL.
+1. Installer Qt 6 (Widgets, Sql et pilote QMYSQL ou QODBC compatible avec le compilateur), CMake et MySQL.
 2. Pour une installation neuve, exécuter `sql/01_schema.sql` dans MySQL Workbench. Pour une base existante, sauvegarder les données et comparer la structure des tables : CREATE TABLE IF NOT EXISTS ne réalise pas de migration.
 3. Configurer les variables d'environnement dans CLion (Run > Edit Configurations) : LAG_DB_USER et LAG_DB_PASSWORD, et si nécessaire LAG_DB_HOST (127.0.0.1), LAG_DB_PORT (3306), LAG_DB_NAME (lag_inc). Utiliser un compte MySQL dédié, avec les droits nécessaires sur cette base. Ne pas commiter les identifiants.
 4. Recharger CMake, compiler et lancer LAG_Inc.
@@ -42,3 +42,7 @@ Aucune nouvelle migration : le script 06 fournit les tables nécessaires. Le ges
 ## Validation avant intégration
 
 Compiler avec `cmake -S . -B build` puis `cmake --build build --config Debug` (utiliser le kit Qt de CLion ou préciser CMAKE_PREFIX_PATH si nécessaire). Lancer `ctest --test-dir build -C Debug --output-on-failure`. Le test automatisé password_hash vérifie le module de hachage existant, pas les parcours de l'application. Les tests manuels sont répertoriés dans docs/plan_validation_finale.md. Ne pas exécuter les migrations 02–06 sur une base neuve qui utilise déjà le schéma 01. Aucune fusion dans main avant validation de l'équipe.
+
+## Connexion MySQL par ODBC sous Windows
+
+Si Qt ne fournit pas QMYSQL, utiliser le pilote Qt QODBC et MySQL Connector/ODBC 64 bits. Configurer LAG_DB_DRIVER=QODBC et LAG_DB_DSN=LAG_Inc (ou le nom réel du DSN 64 bits). Conserver LAG_DB_USER et LAG_DB_PASSWORD dans l'environnement local, jamais dans Git. Sans LAG_DB_NAME explicite, le DSN détermine la base ; avec LAG_DB_NAME, l'application sélectionne la base indiquée après connexion. Le mode QMYSQL reste disponible par défaut. Tester ODBC, les transactions, les dates et la duplication sur une base séparée avant de modifier les données existantes. Les identifiants des copies sont récupérés par SELECT LAST_INSERT_ID() sur la même connexion MySQL, y compris en mode ODBC.
