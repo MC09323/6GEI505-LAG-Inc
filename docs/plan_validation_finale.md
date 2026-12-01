@@ -1,4 +1,4 @@
-# Plan de validation finale — LAG Inc.
+# Plan de validation finale LAG Inc.
 
 **Statut : à exécuter.** Aucun test fonctionnel Windows/MySQL n'est déclaré réussi.
 
