@@ -1,4 +1,4 @@
-# Tests prévus — US-09 et US-10
+# Tests prévus  US-09 et US-10
 Statut : non exécutés.
 | Cas | Action | Résultat attendu |
 | --- | --- | --- |
