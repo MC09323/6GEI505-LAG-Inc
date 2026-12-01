@@ -33,3 +33,17 @@ target_link_libraries(LAG_Inc PRIVATE
         Qt6::Widgets
         Qt6::Sql
 )
+
+# Tests automatisés indépendants de la base locale
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(test_password tests/test_password.cpp)
+    target_link_libraries(test_password PRIVATE Qt6::Core)
+    add_test(NAME password_hash COMMAND test_password)
+endif()
+if(MSVC)
+    target_compile_options(LAG_Inc PRIVATE /utf-8)
+    if(TARGET test_password)
+        target_compile_options(test_password PRIVATE /utf-8)
+    endif()
+endif()

@@ -19,6 +19,8 @@
 #include <QTableWidgetItem>
 #include <QTextEdit>
 #include <QVariant>
+#include <QList>
+#include <QStringList>
 #include <QVBoxLayout>
 #include <QtMath>
 

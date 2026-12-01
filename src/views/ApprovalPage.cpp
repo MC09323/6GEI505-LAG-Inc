@@ -16,6 +16,7 @@
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
 #include <QVariant>
+#include <QStringList>
 
 namespace {
 bool autorise(qlonglong id,const QString &role)

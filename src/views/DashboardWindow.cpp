@@ -223,8 +223,7 @@ DashboardWindow::DashboardWindow(
 
     layoutMenu->addWidget(boutonDeconnexion);
 
-    // Approbations reste visible pour
-    // le gestionnaire et l'employe.
+    // L’employé suit ses décisions dans Mes feuilles de temps.
 
     // ======================================
     // CONTENU PRINCIPAL
@@ -453,18 +452,16 @@ DashboardWindow::DashboardWindow(
             } else resumeComptes->setText("Impossible de charger les comptes.");
         }
 
-        if (!sessionValide()) { messageAccueil->setText("Session non autorisée. Reconnectez-vous."); return; }
-
         // Total hebdomadaire : heures approuvées pour la gestion, heures saisies pour l’employé.
         QSqlQuery tempsSemaine(db);
         QString sqlTemps = "SELECT COALESCE(SUM(s.heures),0) FROM saisies_temps s JOIN feuilles_temps f ON f.id=s.feuille_id JOIN taches t ON t.id=s.tache_id JOIN projets p ON p.id=t.projet_id WHERE f.semaine_debut=?";
-        if (estGestionnaire) sqlTemps += " AND f.statut=\'approuvee\'";
+        if (estGestionnaire) sqlTemps += " AND f.statut='approuvee'";
         if (!estAdministrateur) sqlTemps += estGestionnaire ? " AND p.gestionnaire_id=?" : " AND f.employe_id=?";
         tempsSemaine.prepare(sqlTemps);
         const QDate aujourdHui = QDate::currentDate();
         tempsSemaine.addBindValue(aujourdHui.addDays(1-aujourdHui.dayOfWeek()));
         if (!estAdministrateur) tempsSemaine.addBindValue(idConnecte());
-        if (tempsSemaine.exec() && tempsSemaine.next()) nombreHeures->setText(QString::number(tempsSemaine.value(0).toDouble(),\'f\',2));
+        if (tempsSemaine.exec() && tempsSemaine.next()) nombreHeures->setText(QString::number(tempsSemaine.value(0).toDouble(),'f',2));
         tempsSemaine.finish();
 
         // ACCUEIL DU GESTIONNAIRE
@@ -1717,6 +1714,15 @@ DashboardWindow::DashboardWindow(
                 if (!verrou.exec() || !verrou.next()) { annuler(); QMessageBox::warning(&dialogue, "Tâche", "Projet introuvable."); return; }
                 verrou.finish();
                 if (!peutModifierProjet(projetId)) { annuler(); refusModification(); return; }
+                if (choixEmploye->currentIndex() > 0) {
+                    QSqlQuery verification(db);
+                    verification.prepare("SELECT id FROM utilisateurs WHERE id=? AND role='employe' AND actif=1 FOR UPDATE");
+                    verification.addBindValue(choixEmploye->currentData());
+                    if (!verification.exec() || !verification.next()) {
+                        annuler(); QMessageBox::warning(&dialogue, "Tâche", "L'employé sélectionné n'est plus actif."); return;
+                    }
+                    verification.finish();
+                }
                 const qlonglong parentId = choixParent->currentData().toLongLong();
                 QSet<qlonglong> visites;
                 qlonglong courant = parentId;
@@ -2283,6 +2289,14 @@ DashboardWindow::DashboardWindow(
 
     auto chargerChoixProjets = [=]() {
 
+        if (!sessionValide()) {
+            { QSignalBlocker bloc(choixProjet); choixProjet->clear(); }
+            tableTaches->setRowCount(0);
+            for (auto *liste : listesKanban) liste->clear();
+            if (boutonAjouterTache) boutonAjouterTache->setEnabled(false);
+            messageTaches->setText("Session non autorisée. Reconnectez-vous.");
+            return;
+        }
         QVariant ancienneSelection;
 
         if (choixProjet->currentIndex() > 0) {
@@ -2380,6 +2394,8 @@ DashboardWindow::DashboardWindow(
         if (!erreur.isEmpty()) {
 
             tableTaches->setRowCount(0);
+            for (auto *liste : listesKanban) liste->clear();
+            if (boutonAjouterTache) boutonAjouterTache->setEnabled(false);
 
             messageTaches->setText(
                 "Erreur MySQL : " + erreur);
@@ -2639,7 +2655,7 @@ DashboardWindow::DashboardWindow(
             titre->setText(estGestionnaire ? "Feuilles de temps" : "Mes feuilles de temps");
         });
 
-    // APPROBATIONS VISIBLE POUR LES DEUX ROLES
+    // APPROBATIONS : gestionnaire et administrateur
 
     connect(
         boutonApprobations,

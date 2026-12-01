@@ -26,6 +26,7 @@
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QVariant>
+#include <QStringList>
 #include <QVBoxLayout>
 
 namespace {
