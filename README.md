@@ -11,7 +11,7 @@ Application de gestion de projets et du temps, C++17, Qt 6 Widgets/Sql et MySQL.
 
 ## État de développement
 
-Cette branche intègre les travaux du sprint 4 et prépare leur validation. Les écrans de connexion, projets et tâches restent à tester sur Windows avec une vraie base MySQL. Le rôle administrateur et la gestion des comptes sont ajoutés, mais restent à tester. Le contrôle de propriété des projets et les champs code, responsable et budget ont été ajoutés et restent à tester. La hiérarchie des tâches, les modèles, les feuilles de temps et l'approbation restent à compléter. L'inscription publique crée uniquement un compte Employé.
+Cette branche intègre les travaux du sprint 4 et prépare leur validation. Les écrans de connexion, projets et tâches restent à tester sur Windows avec une vraie base MySQL. Le rôle administrateur et la gestion des comptes sont ajoutés, mais restent à tester. Le contrôle de propriété des projets et les champs code, responsable et budget ont été ajoutés et restent à tester. La hiérarchie des tâches et la vue Kanban sont ajoutées et restent à tester. Les modèles, les feuilles de temps et l'approbation restent à compléter. L'inscription publique crée uniquement un compte Employé.
 
 Les rapports et maquettes antérieurs sont conservés dans docs/ et sprint_reports/.
 
@@ -22,3 +22,7 @@ Sur une base existante, sauvegarder puis exécuter `sql/02_role_administrateur.s
 ## Migration des projets (US-02, US-11)
 
 Sur une base antérieure, effectuer une sauvegarde puis appliquer `sql/03_projets_responsables.sql` une seule fois après le script 02 (vérifier les types réels des clés avant les ALTER TABLE). Ne pas lancer ce script sur une installation neuve : le schéma 01 contient les champs. Les projets existants restent sans responsable jusqu'à ce que l'administrateur les attribue. Le statut « en_cours » correspond à un projet actif. Les gestionnaires modifient leurs projets et leurs tâches ; les autres projets sont consultables en lecture seule. Le responsable d'un nouveau projet est automatiquement le gestionnaire connecté, ou choisi par l'administrateur. Tester avec deux gestionnaires, un administrateur et un employé. Cette séparation dans l'application ne constitue pas une isolation de sécurité MySQL pour un utilisateur disposant directement du compte SQL partagé.
+
+## Sous-tâches et Kanban (US-03, US-06)
+
+Sur une base existante, sauvegarder puis appliquer `sql/04_hierarchie_taches.sql` après les migrations précédentes. Sur une installation neuve, le script 01 suffit. Dans Tâches, sélectionner un projet puis créer ou modifier une tâche en choisissant sa tâche parente (ou aucune). Le parent doit appartenir au même projet ; les boucles sont refusées par l'application, et la suppression d'une tâche ayant des enfants est bloquée. La liste indique la profondeur de chaque sous-tâche. Le bouton Vue Kanban affiche les trois statuts et leurs compteurs. Le double-clic ouvre la modification pour un utilisateur autorisé ; pas de glisser-déposer. Les employés ne voient toujours que leurs tâches affectées. Tests à réaliser : trois niveaux ou plus, changement de parent, tentative de boucle, parent d'un autre projet, suppression d'un parent, changement de statut, lecture seule d'un autre gestionnaire.

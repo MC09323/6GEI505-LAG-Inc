@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS projets (
 CREATE TABLE IF NOT EXISTS taches (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     projet_id BIGINT UNSIGNED NOT NULL,
+    parent_id BIGINT UNSIGNED NULL,
     titre VARCHAR(200) NOT NULL,
     description TEXT,
     assigne_a BIGINT UNSIGNED NULL,
@@ -66,5 +67,7 @@ CREATE TABLE IF NOT EXISTS taches (
     date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_taches_projet FOREIGN KEY (projet_id) REFERENCES projets(id) ON DELETE RESTRICT,
     CONSTRAINT fk_taches_employe FOREIGN KEY (assigne_a) REFERENCES utilisateurs(id) ON DELETE RESTRICT,
+    UNIQUE KEY uq_taches_projet_id (projet_id, id),
+    CONSTRAINT fk_taches_parent FOREIGN KEY (projet_id, parent_id) REFERENCES taches(projet_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     INDEX idx_taches_employe (assigne_a)
 ) ENGINE=InnoDB;

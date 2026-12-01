@@ -21,6 +21,11 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QList>
+#include <QListWidget>
+#include <QGroupBox>
+#include <QHash>
+#include <QSet>
+#include <QVariantList>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -1296,6 +1301,11 @@ DashboardWindow::DashboardWindow(
             boutonAjouterTache);
     }
 
+    auto *boutonKanban = new QPushButton("Vue Kanban");
+    boutonKanban->setCheckable(true);
+    boutonKanban->setObjectName("secondaryButton");
+    if (estGestionnaire) ligneTaches->addWidget(boutonKanban);
+    else { boutonKanban->setParent(pageTaches); boutonKanban->hide(); }
     layoutTaches->addLayout(ligneTaches);
 
     auto *titreListe = new QLabel(
@@ -1335,7 +1345,35 @@ DashboardWindow::DashboardWindow(
     tableTaches->setColumnWidth(
         4, estGestionnaire ? 205 : 90);
 
-    layoutTaches->addWidget(tableTaches);
+    layoutTaches->addWidget(tableTaches, 1);
+
+    auto *tableauKanban = new QWidget(pageTaches);
+    auto *colonnesKanban = new QHBoxLayout(tableauKanban);
+    colonnesKanban->setContentsMargins(0, 0, 0, 0);
+    QList<QListWidget *> listesKanban;
+    QList<QGroupBox *> groupesKanban;
+    const QStringList titresKanban{"À faire", "En cours", "Terminé"};
+    const QStringList couleursKanban{"#E2EFFF", "#FFF0CC", "#D9F2DB"};
+    for (int i = 0; i < 3; ++i) {
+        auto *groupe = new QGroupBox(titresKanban.at(i));
+        auto *layout = new QVBoxLayout(groupe);
+        auto *liste = new QListWidget;
+        liste->setWordWrap(true);
+        liste->setSelectionMode(QAbstractItemView::SingleSelection);
+        liste->setStyleSheet(QString("QListWidget { background: %1; border: 0; } QListWidget::item { background: white; margin: 5px; padding: 10px; border: 1px solid #DCE4F0; }").arg(couleursKanban.at(i)));
+        layout->addWidget(liste);
+        colonnesKanban->addWidget(groupe, 1);
+        listesKanban.append(liste);
+        groupesKanban.append(groupe);
+    }
+    layoutTaches->addWidget(tableauKanban, 1);
+    tableauKanban->hide();
+    connect(boutonKanban, &QPushButton::toggled, this, [=](bool actif) {
+        tableTaches->setVisible(!actif);
+        tableauKanban->setVisible(actif);
+        boutonKanban->setText(actif ? "Vue Liste" : "Vue Kanban");
+        titreListe->setText(actif ? "Avancement par statut" : "Liste des tâches");
+    });
 
     auto *messageTaches = new QLabel;
 
@@ -1409,6 +1447,16 @@ DashboardWindow::DashboardWindow(
 
         champDescription->setPlaceholderText(
             "Description de la tâche");
+
+        // TÂCHE PARENTE : uniquement les tâches du même projet.
+        auto *choixParent = new QComboBox;
+        choixParent->addItem("Aucune (tâche principale)", QVariant());
+        QSqlQuery parents(db);
+        if (!parents.prepare("SELECT id, titre FROM taches WHERE projet_id=? AND id<>? ORDER BY titre, id")) { QMessageBox::warning(&dialogue, "MySQL", parents.lastError().text()); return false; }
+        parents.addBindValue(projetId); parents.addBindValue(idTache);
+        if (!parents.exec()) { QMessageBox::warning(&dialogue, "MySQL", parents.lastError().text()); return false; }
+        while (parents.next()) choixParent->addItem(QString("#%1 — %2").arg(parents.value(0).toString(), parents.value(1).toString()), parents.value(0));
+        parents.finish();
 
         // EMPLOYE RESPONSABLE
 
@@ -1489,7 +1537,7 @@ DashboardWindow::DashboardWindow(
             if (!ancienne.prepare(
                     "SELECT titre, description, "
                     "assigne_a, statut, "
-                    "heures_estimees, date_echeance "
+                    "heures_estimees, date_echeance, parent_id "
                     "FROM taches "
                     "WHERE id = ? AND projet_id = ?")) {
 
@@ -1563,6 +1611,7 @@ DashboardWindow::DashboardWindow(
                 dateEcheance->setDate(date);
             }
 
+            choixParent->setCurrentIndex(qMax(0, choixParent->findData(ancienne.value(6))));
             ancienne.finish();
         }
 
@@ -1570,6 +1619,7 @@ DashboardWindow::DashboardWindow(
 
         formulaire->addRow(
             "Nom de la tâche :", champTitre);
+        formulaire->addRow("Tâche parente :", choixParent);
 
         formulaire->addRow(
             "Description :", champDescription);
@@ -1629,18 +1679,43 @@ DashboardWindow::DashboardWindow(
                     return;
                 }
 
+                // Sérialiser les modifications de hiérarchie d'un même projet.
+                if (!db.transaction()) { QMessageBox::warning(&dialogue, "MySQL", db.lastError().text()); return; }
+                auto annuler = [&]() { db.rollback(); };
+                QSqlQuery verrou(db);
+                if (!verrou.prepare("SELECT id FROM projets WHERE id=? FOR UPDATE")) { annuler(); QMessageBox::warning(&dialogue, "MySQL", verrou.lastError().text()); return; }
+                verrou.addBindValue(projetId);
+                if (!verrou.exec() || !verrou.next()) { annuler(); QMessageBox::warning(&dialogue, "Tâche", "Projet introuvable."); return; }
+                verrou.finish();
+                if (!peutModifierProjet(projetId)) { annuler(); refusModification(); return; }
+                const qlonglong parentId = choixParent->currentData().toLongLong();
+                QSet<qlonglong> visites;
+                qlonglong courant = parentId;
+                while (courant > 0) {
+                    if (courant == idTache || visites.contains(courant)) {
+                        annuler();
+                        QMessageBox::warning(&dialogue, "Hiérarchie", "Cette sélection créerait une boucle dans les sous-tâches.");
+                        return;
+                    }
+                    visites.insert(courant);
+                    QSqlQuery ancetre(db);
+                    if (!ancetre.prepare("SELECT parent_id FROM taches WHERE id=? AND projet_id=? FOR UPDATE")) { annuler(); QMessageBox::warning(&dialogue, "MySQL", ancetre.lastError().text()); return; }
+                    ancetre.addBindValue(courant); ancetre.addBindValue(projetId);
+                    if (!ancetre.exec() || !ancetre.next()) {
+                        annuler(); QMessageBox::warning(&dialogue, "Hiérarchie", "Tâche parente absente ou hors du projet."); return;
+                    }
+                    courant = ancetre.value(0).toLongLong();
+                }
+
                 QSqlQuery query(db);
-
                 bool ok = false;
-
                 if (modification) {
-
                     ok = query.prepare(
                         "UPDATE taches SET "
                         "titre = ?, description = ?, "
                         "assigne_a = ?, statut = ?, "
                         "heures_estimees = ?, "
-                        "date_echeance = ? "
+                        "date_echeance = ?, parent_id = ? "
                         "WHERE id = ? AND projet_id = ?");
 
                 } else {
@@ -1649,11 +1724,12 @@ DashboardWindow::DashboardWindow(
                         "INSERT INTO taches "
                         "(titre, description, assigne_a, "
                         "statut, heures_estimees, "
-                        "date_echeance, projet_id) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?)");
+                        "date_echeance, parent_id, projet_id) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
                 }
 
                 if (!ok) {
+                    annuler();
 
                     QMessageBox::critical(
                         &dialogue,
@@ -1689,6 +1765,7 @@ DashboardWindow::DashboardWindow(
                     dateEcheance->date()
                         .toString("yyyy-MM-dd"));
 
+                query.addBindValue(parentId > 0 ? QVariant::fromValue(parentId) : QVariant());
                 if (modification) {
                     query.addBindValue(idTache);
                 }
@@ -1696,6 +1773,7 @@ DashboardWindow::DashboardWindow(
                 query.addBindValue(projetId);
 
                 if (!query.exec()) {
+                    annuler();
 
                     QMessageBox::critical(
                         &dialogue,
@@ -1706,7 +1784,7 @@ DashboardWindow::DashboardWindow(
                 }
 
                 query.finish();
-
+                if (!db.commit()) { annuler(); QMessageBox::warning(&dialogue, "MySQL", db.lastError().text()); return; }
                 dialogue.accept();
             });
 
@@ -1720,6 +1798,7 @@ DashboardWindow::DashboardWindow(
     auto chargerListeTaches = [=]() {
 
         tableTaches->setRowCount(0);
+        for (int i = 0; i < 3; ++i) { listesKanban.at(i)->clear(); groupesKanban.at(i)->setTitle(titresKanban.at(i) + " (0)"); }
 
         if (!sessionValide()) { messageTaches->setText("Session non autorisée."); if (boutonAjouterTache) boutonAjouterTache->setEnabled(false); return; }
         const bool projetChoisi =
@@ -1774,7 +1853,7 @@ DashboardWindow::DashboardWindow(
                     "SELECT t.id, t.titre, "
                     "COALESCE(CONCAT(u.prenom, ' ', "
                     "u.nom), 'Non attribuée'), "
-                    "t.statut, t.heures_estimees "
+                    "t.statut, t.heures_estimees, t.parent_id "
                     "FROM taches t "
                     "LEFT JOIN utilisateurs u "
                     "ON u.id = t.assigne_a "
@@ -1797,7 +1876,7 @@ DashboardWindow::DashboardWindow(
 
             QString sql =
                 "SELECT t.id, t.titre, "
-                "p.nom, t.statut, t.heures_estimees "
+                "p.nom, t.statut, t.heures_estimees, NULL "
                 "FROM taches t "
                 "JOIN projets p "
                 "ON p.id = t.projet_id "
@@ -1836,12 +1915,57 @@ DashboardWindow::DashboardWindow(
             return;
         }
 
-        // REMPLIR LE TABLEAU
-
+        // Construire la hiérarchie en mémoire, sans limite de profondeur fixée dans l'application.
+        QList<QVariantList> donnees;
+        QHash<qlonglong, int> indexParId;
         while (query.next()) {
+            QVariantList ligne;
+            for (int c = 0; c < 6; ++c) ligne.append(query.value(c));
+            indexParId.insert(ligne.at(0).toLongLong(), donnees.size());
+            donnees.append(ligne);
+        }
+        query.finish();
+        QHash<qlonglong, QList<int>> enfants;
+        QList<int> racines;
+        for (int i = 0; i < donnees.size(); ++i) {
+            const qlonglong parent = donnees.at(i).at(5).toLongLong();
+            if (parent > 0 && indexParId.contains(parent)) enfants[parent].append(i);
+            else racines.append(i);
+        }
+        QList<QPair<int,int>> ordre;
+        QList<QPair<int,int>> pile;
+        QSet<int> vus;
+        auto parcourir = [&]() {
+            while (!pile.isEmpty()) {
+                const auto courant = pile.takeLast();
+                if (vus.contains(courant.first)) continue;
+                vus.insert(courant.first);
+                ordre.append(courant);
+                const auto suite = enfants.value(donnees.at(courant.first).at(0).toLongLong());
+                for (int j = suite.size() - 1; j >= 0; --j) pile.append(qMakePair(suite.at(j), courant.second + 1));
+            }
+        };
+        for (int i = racines.size() - 1; i >= 0; --i) pile.append(qMakePair(racines.at(i), 0));
+        parcourir();
+        // Défense contre une éventuelle donnée historique incohérente.
+        for (int i = 0; i < donnees.size(); ++i) {
+            if (!vus.contains(i)) { pile.append(qMakePair(i, 0)); parcourir(); }
+        }
 
-            const qlonglong idTache =
-                query.value(0).toLongLong();
+        for (const auto &element : ordre) {
+            const auto &valeurs = donnees.at(element.first);
+            const qlonglong idTache = valeurs.at(0).toLongLong();
+            const int profondeur = element.second;
+            const QString nomAffiche = QString(qMin(profondeur, 12) * 3, QChar(' ')) +
+                (profondeur > 0 ? QString("↳ [%1] ").arg(profondeur) : QString()) + valeurs.at(1).toString();
+            if (estGestionnaire) {
+                const QString statutCarte = valeurs.at(3).toString();
+                const int colonne = statutCarte == "termine" ? 2 : (statutCarte == "en_cours" ? 1 : 0);
+                const QString carte = QString("%1\n%2\n%3 h").arg(nomAffiche, valeurs.at(2).toString(), QString::number(valeurs.at(4).toDouble(), 'f', 2));
+                auto *item = new QListWidgetItem(carte, listesKanban.at(colonne));
+                item->setData(Qt::UserRole, QVariant::fromValue(idTache));
+                item->setToolTip("Double-cliquer pour modifier si vous êtes autorisé.");
+            }
 
             const int ligne =
                 tableTaches->rowCount();
@@ -1855,7 +1979,7 @@ DashboardWindow::DashboardWindow(
                 ligne,
                 0,
                 new QTableWidgetItem(
-                    query.value(1).toString()));
+                    nomAffiche));
 
             // RESPONSABLE OU PROJET
 
@@ -1863,12 +1987,12 @@ DashboardWindow::DashboardWindow(
                 ligne,
                 1,
                 new QTableWidgetItem(
-                    query.value(2).toString()));
+                    valeurs.at(2).toString()));
 
             // STATUT
 
             QString statut =
-                query.value(3).toString();
+                valeurs.at(3).toString();
 
             auto *celluleStatut =
                 new QTableWidgetItem(
@@ -1887,7 +2011,7 @@ DashboardWindow::DashboardWindow(
                 3,
                 new QTableWidgetItem(
                     QString::number(
-                        query.value(4).toDouble(),
+                        valeurs.at(4).toDouble(),
                         'f', 2) + " h"));
 
             // ACTIONS
@@ -1976,6 +2100,11 @@ DashboardWindow::DashboardWindow(
                             QSqlDatabase::database();
 
                         if (!peutModifierProjet(projetCourant)) { refusModification(); return; }
+                        QSqlQuery enfants(bdd);
+                        if (!enfants.prepare("SELECT COUNT(*) FROM taches WHERE projet_id=? AND parent_id=?")) { QMessageBox::warning(this, "MySQL", enfants.lastError().text()); return; }
+                        enfants.addBindValue(projetCourant); enfants.addBindValue(idTache);
+                        if (!enfants.exec() || !enfants.next() || enfants.value(0).toInt() > 0) { QMessageBox::warning(this, "Tâche", "Déplacez ou supprimez les sous-tâches avant de supprimer leur parent."); return; }
+                        enfants.finish();
                         QSqlQuery suppression(bdd);
 
                         if (!suppression.prepare(
@@ -1994,8 +2123,7 @@ DashboardWindow::DashboardWindow(
                         suppression.addBindValue(
                             idTache);
 
-                        suppression.addBindValue(
-                            choixProjet->currentData());
+                        suppression.addBindValue(projetCourant);
 
                         if (!suppression.exec()) {
 
@@ -2114,8 +2242,7 @@ DashboardWindow::DashboardWindow(
                 ligne, 4, widgetActions);
         }
 
-        query.finish();
-
+        for (int i = 0; i < 3; ++i) groupesKanban.at(i)->setTitle(QString("%1 (%2)").arg(titresKanban.at(i)).arg(listesKanban.at(i)->count()));
         messageTaches->setText(
             QString("%1 tâche(s) affichée(s).")
                 .arg(tableTaches->rowCount()));
@@ -2251,6 +2378,17 @@ DashboardWindow::DashboardWindow(
     // AJOUTER UNE TACHE
     // ======================================
 
+    for (auto *liste : listesKanban) {
+        connect(liste, &QListWidget::itemDoubleClicked, this, [=](QListWidgetItem *item) {
+            if (!item || !sessionValide()) return;
+            const auto id = item->data(Qt::UserRole).toLongLong();
+            if (!peutModifierProjet(choixProjet->currentData().toLongLong())) {
+                QMessageBox::information(this, "Tâche — lecture seule", item->text());
+                return;
+            }
+            if (ouvrirFormulaireTache(id)) { chargerListeTaches(); actualiserAccueil(); }
+        });
+    }
     if (boutonAjouterTache) {
 
         connect(
