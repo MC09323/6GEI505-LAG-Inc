@@ -1,8 +1,8 @@
-# Mise à jour des maquettes – Intégration des trois rôles
+# Mise à jour des maquettes et Intégration des trois rôles
 
-**Sprint proposé :** 5  
+**Sprint :** 5  
 **Priorité :** High  
-**Statut proposé :** À valider  
+**Statut proposé :**  valider  
 **Responsables proposés :** Moussa Camara et Amadou Founey Diallo
 
 ## Description de l’issue GitHub
@@ -18,10 +18,9 @@ Après une nouvelle analyse du cahier des charges, nous avons constaté que le r
 - [ ] Vérifier le dépôt de la version 2.0 et conserver la version initiale.
 
 ## Livrables
-- `Maquettes_LAG_Inc_V2.drawio` : 23 pages éditables dans diagrams.net.
-- `Maquettes_LAG_Inc_V2.pdf` : aperçu des 23 écrans disponible séparément, non encore déposé dans le dépôt.
+- `Maquettes_LAG_Inc_V2.drawio` : 23 pages éditables 
 
-## Traçabilité – cahier des charges du 26 octobre 2026
+## Traçabilité cahier des charges du 26 octobre 2026
 | Exigence | Pages de la maquette |
 | --- | --- |
 | US-01 Utilisateurs et rôles | 2, 3, 6, 7 |
