@@ -1,4 +1,4 @@
-# Tests prévus — feuilles de temps (US-07 / US-08)
+# Tests prévus  feuilles de temps (US-07 / US-08)
 
 Statut : non exécutés. À vérifier dans CLion avec une base MySQL de test.
 
