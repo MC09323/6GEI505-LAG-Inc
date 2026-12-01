@@ -1,4 +1,4 @@
-# Tests prévus — US-04 : modèles de projets
+# Tests prévus  US-04 : modèles de projets
 
 Statut : à exécuter sur Windows avec MySQL. Aucun résultat de test n'est déclaré.
 
