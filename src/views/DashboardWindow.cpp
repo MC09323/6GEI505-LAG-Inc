@@ -2,6 +2,7 @@
 #include "DashboardWindow.h"
 #include "AuthWindow.h"
 #include "ProjectTemplates.h"
+#include "TimesheetPage.h"
 #include "../security/PasswordHash.h"
 #include <QCheckBox>
 #include <QRegularExpression>
@@ -2437,8 +2438,8 @@ DashboardWindow::DashboardWindow(
         return page;
     };
 
-    pages->addWidget(
-        creerPage("Gestion des feuilles de temps"));
+    auto *pageTemps = new TimesheetPage(roleUtilisateur);
+    pages->addWidget(pageTemps);
 
     // Le gestionnaire approuvera les feuilles.
     // L'employe pourra suivre leur etat.
@@ -2644,7 +2645,7 @@ DashboardWindow::DashboardWindow(
         [=]() {
 
             pages->setCurrentIndex(3);
-
+            pageTemps->refresh(idConnecte());
             titre->setText(estGestionnaire ? "Feuilles de temps" : "Mes feuilles de temps");
         });
 
