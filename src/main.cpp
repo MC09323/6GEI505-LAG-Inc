@@ -12,12 +12,12 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     // Ne jamais enregistrer les identifiants MySQL dans le dépôt.
     const QString user = qEnvironmentVariable("LAG_DB_USER");
-    if (user.isEmpty()) {
+    const QString pilote = qEnvironmentVariable("LAG_DB_DRIVER", "QMYSQL").trimmed().toUpper();
+    if (pilote == "QMYSQL" && user.isEmpty()) {
         QMessageBox::critical(nullptr, "MySQL",
             "Configurez LAG_DB_USER et LAG_DB_PASSWORD avant le démarrage. Voir README.md.");
         return 1;
     }
-    const QString pilote = qEnvironmentVariable("LAG_DB_DRIVER", "QMYSQL").trimmed().toUpper();
     if (pilote != "QMYSQL" && pilote != "QODBC") {
         QMessageBox::critical(nullptr, "MySQL", "LAG_DB_DRIVER doit être QMYSQL ou QODBC.");
         return 1;
@@ -42,8 +42,12 @@ int main(int argc, char *argv[])
         db.setPort(portOk ? port : 3306);
         db.setDatabaseName(qEnvironmentVariable("LAG_DB_NAME", "lag_inc"));
     }
-    db.setUserName(user);
-    db.setPassword(qEnvironmentVariable("LAG_DB_PASSWORD"));
+    // En ODBC, laisser le DSN fournir ses paramètres si aucun utilisateur
+    // n'est explicitement renseigné (comportement de l'application initiale).
+    if (pilote == "QMYSQL" || !user.isEmpty()) {
+        db.setUserName(user);
+        db.setPassword(qEnvironmentVariable("LAG_DB_PASSWORD"));
+    }
     if (!db.open()) {
         QMessageBox::critical(nullptr, "MySQL", "Connexion impossible : " + db.lastError().text());
         return 1;
