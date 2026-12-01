@@ -32,4 +32,3 @@
 
 Scénarios détaillés : tests_modeles_projets.md, tests_feuilles_temps.md et tests_approbations_heures.md.
 
-Pour chaque test, renseigner la date, le commit, le résultat observé, le statut (réussi/échoué) et une preuve réelle. Ne pas clôturer les Issues avant validation. Les choix concernant l'approbation administrateur, la validation par projet, l'inscription publique et la présence du mot de passe doivent être confirmés avec le client. Le code est une application de démonstration : le contrôle d'accès applicatif ne remplace pas des privilèges SQL distincts ni un service serveur sécurisé.
