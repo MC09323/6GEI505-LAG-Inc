@@ -41,12 +41,16 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
 CREATE TABLE IF NOT EXISTS projets (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nom VARCHAR(200) NOT NULL,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    gestionnaire_id BIGINT UNSIGNED NULL,
+    budget_heures DECIMAL(10,2) NOT NULL DEFAULT 0,
     description TEXT,
     date_debut DATE NOT NULL,
     date_fin DATE NOT NULL,
     statut ENUM('en_attente','en_cours','termine') NOT NULL DEFAULT 'en_attente',
     date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_projets_gestionnaire FOREIGN KEY (gestionnaire_id) REFERENCES utilisateurs(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS taches (

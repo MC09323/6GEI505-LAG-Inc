@@ -267,6 +267,28 @@ DashboardWindow::DashboardWindow(
     auto idConnecte = [this]() -> qlonglong {
         return property("utilisateurId").toLongLong();
     };
+    // Vérifier le rôle enregistré dans MySQL, pas uniquement le menu affiché.
+    auto sessionValide = [=]() -> bool {
+        QSqlQuery q;
+        q.prepare("SELECT COUNT(*) FROM utilisateurs WHERE id=? AND actif=1 AND role=?");
+        q.addBindValue(idConnecte());
+        q.addBindValue(roleUtilisateur.trimmed().toLower());
+        return q.exec() && q.next() && q.value(0).toInt() == 1;
+    };
+    auto peutModifierProjet = [=](qlonglong id, bool suppression = false) -> bool {
+        if (!estGestionnaire || !sessionValide() || id <= 0) return false;
+        QSqlQuery q;
+        QString sql = "SELECT COUNT(*) FROM projets WHERE id=?";
+        if (!estAdministrateur) sql += " AND gestionnaire_id=?";
+        if (suppression) sql += " AND statut <> 'en_cours'";
+        if (!q.prepare(sql)) return false;
+        q.addBindValue(id);
+        if (!estAdministrateur) q.addBindValue(idConnecte());
+        return q.exec() && q.next() && q.value(0).toInt() == 1;
+    };
+    auto refusModification = [this]() {
+        QMessageBox::warning(this, "Accès refusé", "Ce projet est en lecture seule ou votre session n'est plus autorisée.");
+    };
 
     // ======================================
     // PAGE ACCUEIL
@@ -416,15 +438,16 @@ DashboardWindow::DashboardWindow(
             } else resumeComptes->setText("Impossible de charger les comptes.");
         }
 
+        if (!sessionValide()) { messageAccueil->setText("Session non autorisée. Reconnectez-vous."); return; }
+
         // ACCUEIL DU GESTIONNAIRE
 
         if (estGestionnaire) {
 
             QSqlQuery compteur(db);
 
-            if (compteur.exec(
-                    "SELECT COUNT(*) FROM projets "
-                    "WHERE statut = 'en_cours'") &&
+            if (compteur.prepare(QString("SELECT COUNT(*) FROM projets WHERE statut = 'en_cours'") + (estAdministrateur ? "" : " AND gestionnaire_id=?")) &&
+                ([&]() { if (!estAdministrateur) compteur.addBindValue(idConnecte()); return compteur.exec(); })() &&
                 compteur.next()) {
 
                 nombreProjets->setText(
@@ -435,9 +458,8 @@ DashboardWindow::DashboardWindow(
 
             QSqlQuery compteurTaches(db);
 
-            if (compteurTaches.exec(
-                    "SELECT COUNT(*) FROM taches "
-                    "WHERE statut = 'en_cours'") &&
+            if (compteurTaches.prepare(QString("SELECT COUNT(*) FROM taches t JOIN projets p ON p.id=t.projet_id WHERE t.statut = 'en_cours'") + (estAdministrateur ? "" : " AND p.gestionnaire_id=?")) &&
+                ([&]() { if (!estAdministrateur) compteurTaches.addBindValue(idConnecte()); return compteurTaches.exec(); })() &&
                 compteurTaches.next()) {
 
                 nombreTaches->setText(
@@ -448,10 +470,8 @@ DashboardWindow::DashboardWindow(
 
             QSqlQuery recents(db);
 
-            if (!recents.exec(
-                    "SELECT id, nom, statut "
-                    "FROM projets "
-                    "ORDER BY id DESC LIMIT 5")) {
+            if (!recents.prepare(QString("SELECT code, nom, statut FROM projets") + (estAdministrateur ? "" : " WHERE gestionnaire_id=?") + " ORDER BY id DESC LIMIT 5") ||
+                !([&]() { if (!estAdministrateur) recents.addBindValue(idConnecte()); return recents.exec(); })()) {
 
                 messageAccueil->setText(
                     "Erreur MySQL : "
@@ -466,8 +486,7 @@ DashboardWindow::DashboardWindow(
 
                 tableRecents->insertRow(ligne);
 
-                qlonglong id =
-                    recents.value(0).toLongLong();
+                QString code = recents.value(0).toString();
 
                 QString nom =
                     recents.value(1).toString();
@@ -479,8 +498,7 @@ DashboardWindow::DashboardWindow(
                     ligne,
                     0,
                     new QTableWidgetItem(
-                        QString("PRJ-%1").arg(
-                            id, 3, 10, QChar('0'))));
+                        code));
 
                 tableRecents->setItem(
                     ligne,
@@ -687,8 +705,9 @@ DashboardWindow::DashboardWindow(
             "Description",
             "Début",
             "Fin",
-            "Statut"
+            "Statut", "Code", "Responsable", "Budget (h)"
         });
+    tableProjets->setColumnHidden(0, true);
 
     tableProjets->setSelectionMode(
         QAbstractItemView::SingleSelection);
@@ -711,6 +730,7 @@ DashboardWindow::DashboardWindow(
     auto chargerProjets = [=]() {
 
         tableProjets->setRowCount(0);
+        if (!sessionValide()) { messageProjets->setText("Session non autorisée."); return; }
 
         QSqlDatabase db = QSqlDatabase::database();
 
@@ -727,10 +747,9 @@ DashboardWindow::DashboardWindow(
         if (estGestionnaire) {
 
             if (!query.exec(
-                    "SELECT id, nom, description, "
-                    "date_debut, date_fin, statut "
-                    "FROM projets "
-                    "ORDER BY id DESC")) {
+                    "SELECT p.id, p.nom, p.description, p.date_debut, p.date_fin, p.statut, p.code, "
+                    "COALESCE(CONCAT(u.prenom, ' ', u.nom), 'Non attribué'), p.budget_heures "
+                    "FROM projets p LEFT JOIN utilisateurs u ON u.id=p.gestionnaire_id ORDER BY p.id DESC")) {
 
                 messageProjets->setText(
                     query.lastError().text());
@@ -751,8 +770,9 @@ DashboardWindow::DashboardWindow(
             if (!query.prepare(
                     "SELECT DISTINCT "
                     "p.id, p.nom, p.description, "
-                    "p.date_debut, p.date_fin, p.statut "
-                    "FROM projets p "
+                    "p.date_debut, p.date_fin, p.statut, p.code, "
+                    "COALESCE(CONCAT(u.prenom, ' ', u.nom), 'Non attribué'), p.budget_heures "
+                    "FROM projets p LEFT JOIN utilisateurs u ON u.id=p.gestionnaire_id "
                     "JOIN taches t ON t.projet_id = p.id "
                     "WHERE t.assigne_a = ? "
                     "ORDER BY p.id DESC")) {
@@ -780,7 +800,7 @@ DashboardWindow::DashboardWindow(
 
             tableProjets->insertRow(ligne);
 
-            for (int c = 0; c < 6; ++c) {
+            for (int c = 0; c < 9; ++c) {
 
                 tableProjets->setItem(
                     ligne,
@@ -807,13 +827,10 @@ DashboardWindow::DashboardWindow(
         this,
         [=]() {
 
-            bool selection =
-                estGestionnaire &&
-                tableProjets->selectionModel()
-                    ->hasSelection();
-
-            boutonModifier->setEnabled(selection);
-            boutonSupprimer->setEnabled(selection);
+            const int ligne = tableProjets->currentRow();
+            const qlonglong id = ligne >= 0 && tableProjets->item(ligne,0) ? tableProjets->item(ligne,0)->text().toLongLong() : 0;
+            boutonModifier->setEnabled(peutModifierProjet(id));
+            boutonSupprimer->setEnabled(peutModifierProjet(id, true));
         });
 
     // ======================================
@@ -823,8 +840,8 @@ DashboardWindow::DashboardWindow(
     auto ouvrirFormulaireProjet =
         [=](bool modification, qlonglong idProjet) {
 
-        if (!estGestionnaire) {
-            return;
+        if (!estGestionnaire || !sessionValide() || (modification && !peutModifierProjet(idProjet))) {
+            refusModification(); return;
         }
 
         QDialog dialogue(this);
@@ -845,6 +862,17 @@ DashboardWindow::DashboardWindow(
 
         champNom->setMaxLength(150);
         champNom->setPlaceholderText("Nom du projet");
+        auto *champCode = new QLineEdit;
+        champCode->setMaxLength(64);
+        champCode->setPlaceholderText("Ex. PRJ-001");
+        auto *budget = new QDoubleSpinBox;
+        budget->setRange(0, 99999999.99); budget->setDecimals(2); budget->setSuffix(" h");
+        auto *responsable = new QComboBox;
+        responsable->addItem("Sélectionner un gestionnaire", QVariant());
+        QSqlQuery responsables;
+        if (!responsables.exec("SELECT id, CONCAT(prenom, ' ', nom) FROM utilisateurs WHERE role='gestionnaire' AND actif=1 ORDER BY nom, prenom")) { QMessageBox::warning(&dialogue, "MySQL", responsables.lastError().text()); return; }
+        while (responsables.next()) responsable->addItem(responsables.value(1).toString(), responsables.value(0));
+        if (!estAdministrateur) { responsable->setCurrentIndex(responsable->findData(idConnecte())); responsable->setEnabled(false); }
 
         auto *champDescription = new QTextEdit;
 
@@ -885,7 +913,7 @@ DashboardWindow::DashboardWindow(
 
             if (!query.prepare(
                     "SELECT nom, description, "
-                    "date_debut, date_fin, statut "
+                    "date_debut, date_fin, statut, code, budget_heures, gestionnaire_id "
                     "FROM projets WHERE id = ?")) {
 
                 QMessageBox::critical(
@@ -949,9 +977,15 @@ DashboardWindow::DashboardWindow(
                 champStatut->setCurrentIndex(index);
             }
 
+            champCode->setText(query.value(5).toString());
+            budget->setValue(query.value(6).toDouble());
+            responsable->setCurrentIndex(qMax(0, responsable->findData(query.value(7))));
             query.finish();
         }
 
+        formulaire->addRow("Code unique :", champCode);
+        formulaire->addRow("Gestionnaire responsable :", responsable);
+        formulaire->addRow("Budget d’heures :", budget);
         formulaire->addRow(
             "Nom :", champNom);
 
@@ -996,7 +1030,13 @@ DashboardWindow::DashboardWindow(
                 QString nom =
                     champNom->text().trimmed();
 
-                if (nom.isEmpty() ||
+                const QString code = champCode->text().trimmed();
+                const qlonglong resp = estAdministrateur ? responsable->currentData().toLongLong() : idConnecte();
+                if (!sessionValide() || (modification && !peutModifierProjet(idProjet))) { refusModification(); return; }
+                QSqlQuery verifResponsable;
+                verifResponsable.prepare("SELECT COUNT(*) FROM utilisateurs WHERE id=? AND role='gestionnaire' AND actif=1");
+                verifResponsable.addBindValue(resp);
+                if (nom.isEmpty() || code.isEmpty() || resp <= 0 || !verifResponsable.exec() || !verifResponsable.next() || verifResponsable.value(0).toInt()!=1 ||
                     dateFin->date() < dateDebut->date()) {
 
                     QMessageBox::warning(
@@ -1028,19 +1068,14 @@ DashboardWindow::DashboardWindow(
                 if (modification) {
 
                     ok = query.prepare(
-                        "UPDATE projets SET "
-                        "nom = ?, description = ?, "
-                        "date_debut = ?, date_fin = ?, "
-                        "statut = ? "
-                        "WHERE id = ?");
+                        QString("UPDATE projets SET nom=?, description=?, date_debut=?, date_fin=?, statut=?, code=?, budget_heures=?, gestionnaire_id=? WHERE id=?") + (estAdministrateur ? "" : " AND gestionnaire_id=?"));
 
                 } else {
 
                     ok = query.prepare(
                         "INSERT INTO projets "
-                        "(nom, description, date_debut, "
-                        "date_fin, statut) "
-                        "VALUES (?, ?, ?, ?, ?)");
+                        "(nom, description, date_debut, date_fin, statut, code, budget_heures, gestionnaire_id) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
                 }
 
                 if (!ok) {
@@ -1067,11 +1102,11 @@ DashboardWindow::DashboardWindow(
                     dateFin->date()
                         .toString("yyyy-MM-dd"));
 
-                query.addBindValue(
-                    champStatut->currentData());
-
+                query.addBindValue(champStatut->currentData());
+                query.addBindValue(code); query.addBindValue(budget->value()); query.addBindValue(resp);
                 if (modification) {
                     query.addBindValue(idProjet);
+                    if (!estAdministrateur) query.addBindValue(idConnecte());
                 }
 
                 if (!query.exec()) {
@@ -1158,6 +1193,7 @@ DashboardWindow::DashboardWindow(
                 tableProjets->item(ligne, 0)
                     ->text().toLongLong();
 
+            if (!peutModifierProjet(id, true)) { QMessageBox::warning(this, "Projet", "Projet actif ou accès non autorisé."); return; }
             QString nom =
                 tableProjets->item(ligne, 1)->text();
 
@@ -1178,9 +1214,8 @@ DashboardWindow::DashboardWindow(
 
             QSqlQuery query(db);
 
-            if (!query.prepare(
-                    "DELETE FROM projets "
-                    "WHERE id = ?")) {
+            if (!peutModifierProjet(id, true)) { refusModification(); return; }
+            if (!query.prepare(QString("DELETE FROM projets WHERE id=? AND statut <> 'en_cours'") + (estAdministrateur ? "" : " AND gestionnaire_id=?"))) {
 
                 QMessageBox::critical(
                     this,
@@ -1191,6 +1226,7 @@ DashboardWindow::DashboardWindow(
             }
 
             query.addBindValue(id);
+            if (!estAdministrateur) query.addBindValue(idConnecte());
 
             if (!query.exec()) {
 
@@ -1340,6 +1376,7 @@ DashboardWindow::DashboardWindow(
 
         const qlonglong projetId =
             choixProjet->currentData().toLongLong();
+        if (!peutModifierProjet(projetId)) { refusModification(); return false; }
 
         QDialog dialogue(this);
 
@@ -1577,6 +1614,7 @@ DashboardWindow::DashboardWindow(
             &dialogue,
             [&]() {
 
+                if (!peutModifierProjet(projetId)) { refusModification(); return; }
                 QString nom =
                     champTitre->text().trimmed();
 
@@ -1683,13 +1721,16 @@ DashboardWindow::DashboardWindow(
 
         tableTaches->setRowCount(0);
 
+        if (!sessionValide()) { messageTaches->setText("Session non autorisée."); if (boutonAjouterTache) boutonAjouterTache->setEnabled(false); return; }
         const bool projetChoisi =
             choixProjet->currentIndex() > 0;
+        const qlonglong projetCourant = choixProjet->currentData().toLongLong();
+        const bool modifiable = projetChoisi && peutModifierProjet(projetCourant);
 
         if (boutonAjouterTache) {
 
             boutonAjouterTache->setEnabled(
-                estGestionnaire && projetChoisi);
+                modifiable);
         }
 
         // LE GESTIONNAIRE DOIT CHOISIR UN PROJET
@@ -1866,7 +1907,7 @@ DashboardWindow::DashboardWindow(
             // ACTIONS DU GESTIONNAIRE
             // ==================================
 
-            if (estGestionnaire) {
+            if (estGestionnaire && modifiable) {
 
                 auto *modifier =
                     new QPushButton("Modifier");
@@ -1916,6 +1957,7 @@ DashboardWindow::DashboardWindow(
                     this,
                     [=]() {
 
+                        if (!peutModifierProjet(projetCourant)) { refusModification(); return; }
                         auto reponse =
                             QMessageBox::question(
                                 this,
@@ -1933,6 +1975,7 @@ DashboardWindow::DashboardWindow(
                         QSqlDatabase bdd =
                             QSqlDatabase::database();
 
+                        if (!peutModifierProjet(projetCourant)) { refusModification(); return; }
                         QSqlQuery suppression(bdd);
 
                         if (!suppression.prepare(
@@ -1976,6 +2019,8 @@ DashboardWindow::DashboardWindow(
                             });
                     });
 
+            } else if (estGestionnaire) {
+                ligneActions->addWidget(new QLabel("Lecture seule"));
             } else {
 
                 // ==================================
@@ -2001,6 +2046,7 @@ DashboardWindow::DashboardWindow(
                         QSqlDatabase bdd =
                             QSqlDatabase::database();
 
+                        if (!sessionValide()) { refusModification(); return; }
                         QSqlQuery detail(bdd);
 
                         if (!detail.prepare(
@@ -2425,7 +2471,7 @@ DashboardWindow::DashboardWindow(
 
             pages->setCurrentIndex(1);
 
-            titre->setText("Projets");
+            titre->setText(estGestionnaire ? "Projets" : "Mes projets");
 
             chargerProjets();
         });
@@ -2438,7 +2484,7 @@ DashboardWindow::DashboardWindow(
 
             pages->setCurrentIndex(2);
 
-            titre->setText("Tâches");
+            titre->setText(estGestionnaire ? "Tâches" : "Mes tâches");
 
             chargerChoixProjets();
         });
@@ -2451,7 +2497,7 @@ DashboardWindow::DashboardWindow(
 
             pages->setCurrentIndex(3);
 
-            titre->setText("Feuilles de temps");
+            titre->setText(estGestionnaire ? "Feuilles de temps" : "Mes feuilles de temps");
         });
 
     // APPROBATIONS VISIBLE POUR LES DEUX ROLES
