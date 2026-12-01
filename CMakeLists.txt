@@ -24,6 +24,8 @@ add_executable(LAG_Inc
         src/views/ProjectTemplates.h
         src/views/TimesheetPage.cpp
         src/views/TimesheetPage.h
+        src/views/ApprovalPage.cpp
+        src/views/ApprovalPage.h
 )
 
 # Liaison avec Qt Widgets et Qt SQL

@@ -142,7 +142,7 @@ void TimesheetPage::charger()
         for (int i=0;i<8;++i) {
             QString texte=q.value(i).toString();
             if (i==5) texte=QString::number(q.value(i).toDouble(),'f',2);
-            if (i==7) texte=employe ? libelle(q.value(7).toString()) : libelle(q.value(7).toString())+" / "+libelleDecision(q.value(8).toString());
+            if (i==7) texte=libelle(q.value(7).toString())+" / "+libelleDecision(q.value(8).toString());
             m_table->setItem(row,i,new QTableWidgetItem(texte));
         }
     }

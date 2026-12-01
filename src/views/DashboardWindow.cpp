@@ -3,6 +3,7 @@
 #include "AuthWindow.h"
 #include "ProjectTemplates.h"
 #include "TimesheetPage.h"
+#include "ApprovalPage.h"
 #include "../security/PasswordHash.h"
 #include <QCheckBox>
 #include <QRegularExpression>
@@ -407,6 +408,12 @@ DashboardWindow::DashboardWindow(
     messageAccueil->setWordWrap(true);
 
     layoutAccueil->addWidget(messageAccueil);
+    if (estGestionnaire) {
+        auto *comparaison = new QPushButton("Comparer les heures estimées et réelles");
+        comparaison->setObjectName("secondaryButton");
+        layoutAccueil->addWidget(comparaison);
+        connect(comparaison, &QPushButton::clicked, this, [=]() { afficherComparaisonHeures(this, idConnecte(), roleUtilisateur.trimmed().toLower()); });
+    }
     auto *resumeComptes = new QLabel;
     resumeComptes->setWordWrap(true);
     resumeComptes->setVisible(estAdministrateur);
@@ -437,6 +444,7 @@ DashboardWindow::DashboardWindow(
             return;
         }
 
+        if (!sessionValide()) { messageAccueil->setText("Session non autorisée. Reconnectez-vous."); resumeComptes->clear(); return; }
         if (estAdministrateur) {
             QSqlQuery comptes(db);
             if (comptes.exec("SELECT COUNT(*), COALESCE(SUM(actif = 1), 0), COALESCE(SUM(role = 'gestionnaire'), 0) FROM utilisateurs") && comptes.next()) {
@@ -446,6 +454,18 @@ DashboardWindow::DashboardWindow(
         }
 
         if (!sessionValide()) { messageAccueil->setText("Session non autorisée. Reconnectez-vous."); return; }
+
+        // Total hebdomadaire : heures approuvées pour la gestion, heures saisies pour l’employé.
+        QSqlQuery tempsSemaine(db);
+        QString sqlTemps = "SELECT COALESCE(SUM(s.heures),0) FROM saisies_temps s JOIN feuilles_temps f ON f.id=s.feuille_id JOIN taches t ON t.id=s.tache_id JOIN projets p ON p.id=t.projet_id WHERE f.semaine_debut=?";
+        if (estGestionnaire) sqlTemps += " AND f.statut=\'approuvee\'";
+        if (!estAdministrateur) sqlTemps += estGestionnaire ? " AND p.gestionnaire_id=?" : " AND f.employe_id=?";
+        tempsSemaine.prepare(sqlTemps);
+        const QDate aujourdHui = QDate::currentDate();
+        tempsSemaine.addBindValue(aujourdHui.addDays(1-aujourdHui.dayOfWeek()));
+        if (!estAdministrateur) tempsSemaine.addBindValue(idConnecte());
+        if (tempsSemaine.exec() && tempsSemaine.next()) nombreHeures->setText(QString::number(tempsSemaine.value(0).toDouble(),\'f\',2));
+        tempsSemaine.finish();
 
         // ACCUEIL DU GESTIONNAIRE
 
@@ -532,9 +552,7 @@ DashboardWindow::DashboardWindow(
 
             recents.finish();
 
-            messageAccueil->setText(
-                "Les heures seront disponibles "
-                "avec les feuilles de temps.");
+            messageAccueil->setText("Heures de la semaine : feuilles entièrement approuvées.");
 
             return;
         }
@@ -2420,38 +2438,10 @@ DashboardWindow::DashboardWindow(
     // FEUILLES DE TEMPS ET APPROBATIONS
     // ======================================
 
-    auto creerPage = [](const QString &texte) {
-
-        auto *page = new QWidget;
-
-        auto *layout = new QVBoxLayout(page);
-
-        auto *message = new QLabel(texte);
-
-        message->setObjectName("sectionTitle");
-        message->setAlignment(Qt::AlignCenter);
-
-        message->setWordWrap(true);
-
-        layout->addWidget(message);
-
-        return page;
-    };
-
     auto *pageTemps = new TimesheetPage(roleUtilisateur);
     pages->addWidget(pageTemps);
-
-    // Le gestionnaire approuvera les feuilles.
-    // L'employe pourra suivre leur etat.
-
-    pages->addWidget(
-        creerPage(
-            estGestionnaire
-                ? "Approbation des feuilles de temps "
-                  "(à venir)"
-                : "Suivi de mes approbations "
-                  "(à venir)"));
-
+    auto *pageApprobations = new ApprovalPage(roleUtilisateur);
+    pages->addWidget(pageApprobations);
 
     // Module réservé à l'administrateur (US-01).
     if (estAdministrateur) {
@@ -2657,8 +2647,9 @@ DashboardWindow::DashboardWindow(
         this,
         [=]() {
 
+            if (!estGestionnaire || !sessionValide()) { refusModification(); return; }
             pages->setCurrentIndex(4);
-
+            pageApprobations->refresh(idConnecte());
             titre->setText("Approbations");
         });
 
