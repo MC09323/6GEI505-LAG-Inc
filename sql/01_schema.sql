@@ -35,3 +35,32 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
     DEFAULT CURRENT_TIMESTAMP
 
     ) ENGINE=InnoDB;
+
+-- Tables nécessaires au code du sprint 4.
+-- Installation neuve : ce script ne supprime aucune table ni donnée.
+CREATE TABLE IF NOT EXISTS projets (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    nom VARCHAR(200) NOT NULL,
+    description TEXT,
+    date_debut DATE NOT NULL,
+    date_fin DATE NOT NULL,
+    statut ENUM('en_attente','en_cours','termine') NOT NULL DEFAULT 'en_attente',
+    date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS taches (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    projet_id BIGINT UNSIGNED NOT NULL,
+    titre VARCHAR(200) NOT NULL,
+    description TEXT,
+    assigne_a BIGINT UNSIGNED NULL,
+    statut ENUM('a_faire','en_cours','termine') NOT NULL DEFAULT 'a_faire',
+    heures_estimees DECIMAL(8,2) NOT NULL DEFAULT 0,
+    date_echeance DATE,
+    date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_taches_projet FOREIGN KEY (projet_id) REFERENCES projets(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_taches_employe FOREIGN KEY (assigne_a) REFERENCES utilisateurs(id) ON DELETE RESTRICT,
+    INDEX idx_taches_employe (assigne_a)
+) ENGINE=InnoDB;
