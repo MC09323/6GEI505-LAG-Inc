@@ -1,0 +1,45 @@
+name: Compilation Qt et test du schéma
+on:
+  push:
+    branches: [sprint-5-corrections]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: lag_ci_test_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer Qt 6
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libqt6sql6-mysql ninja-build default-mysql-client
+      - name: Configurer et compiler
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build
+      - name: Exécuter le test unitaire
+        run: ctest --test-dir build --output-on-failure
+      - name: Vérifier le schéma MySQL sur une base de test
+        env:
+          MYSQL_PWD: lag_ci_test_only
+        run: |
+          mysql -h 127.0.0.1 -u root < sql/01_schema.sql
+          mysql -h 127.0.0.1 -u root -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='lag_inc'" | grep -x 7

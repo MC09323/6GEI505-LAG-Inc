@@ -18,6 +18,14 @@ add_executable(LAG_Inc
         src/main.cpp
         src/views/AuthWindow.cpp
         src/views/AuthWindow.h
+        src/views/DashboardWindow.cpp
+        src/views/DashboardWindow.h
+        src/views/ProjectTemplates.cpp
+        src/views/ProjectTemplates.h
+        src/views/TimesheetPage.cpp
+        src/views/TimesheetPage.h
+        src/views/ApprovalPage.cpp
+        src/views/ApprovalPage.h
 )
 
 # Liaison avec Qt Widgets et Qt SQL
@@ -25,3 +33,17 @@ target_link_libraries(LAG_Inc PRIVATE
         Qt6::Widgets
         Qt6::Sql
 )
+
+# Tests automatisés indépendants de la base locale
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(test_password tests/test_password.cpp)
+    target_link_libraries(test_password PRIVATE Qt6::Core)
+    add_test(NAME password_hash COMMAND test_password)
+endif()
+if(MSVC)
+    target_compile_options(LAG_Inc PRIVATE /utf-8)
+    if(TARGET test_password)
+        target_compile_options(test_password PRIVATE /utf-8)
+    endif()
+endif()
