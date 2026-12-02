@@ -1,4 +1,3 @@
-
 #ifndef DASHBOARDWINDOW_H
 #define DASHBOARDWINDOW_H
 

@@ -35,18 +35,24 @@ bool autorise(qlonglong id, bool admin)
 {
     QSqlQuery q;
 
-    q.prepare("SELECT COUNT(*) FROM utilisateurs "
-              "WHERE id=? AND actif=1 AND role=?");
+    q.prepare(
+        "SELECT COUNT(*) FROM utilisateurs "
+        "WHERE id=? AND actif=1 AND role=?");
 
     q.addBindValue(id);
-    q.addBindValue(admin ? "administrateur" : "gestionnaire");
 
-    return q.exec() && q.next() && q.value(0).toInt() == 1;
+    q.addBindValue(
+        admin ? "administrateur" : "gestionnaire");
+
+    return q.exec() &&
+           q.next() &&
+           q.value(0).toInt() == 1;
 }
 
 void erreur(QWidget *parent, const QString &message)
 {
-    QMessageBox::warning(parent, "Modèles de projets", message);
+    QMessageBox::warning(
+        parent, "Modèles de projets", message);
 }
 
 QDate lireDate(const QVariant &v)
@@ -60,9 +66,14 @@ QDate lireDate(const QVariant &v)
 
 }
 
-bool ouvrirModelesProjets(QWidget *parent,
-                         qlonglong utilisateurId,
-                         bool administrateur)
+// ==========================================
+// INTERFACE DES MODELES DE PROJETS
+// ==========================================
+
+bool ouvrirModelesProjets(
+    QWidget *parent,
+    qlonglong utilisateurId,
+    bool administrateur)
 {
     if (!autorise(utilisateurId, administrateur)) {
         erreur(parent, "Accès non autorisé.");
@@ -79,26 +90,33 @@ bool ouvrirModelesProjets(QWidget *parent,
     QDialog dialogue(parent);
 
     dialogue.setWindowTitle("Modèles de projets");
-    dialogue.resize(800, 490);
+    dialogue.resize(850, 500);
 
     auto *layout = new QVBoxLayout(&dialogue);
 
+    auto *titre = new QLabel("Gestion des modèles de projets");
+
+    titre->setObjectName("sectionTitle");
+
+    layout->addWidget(titre);
+
     auto *info = new QLabel(
         "Enregistrez la structure d'un projet, puis "
-        "réutilisez-la pour créer un projet indépendant."
-    );
+        "réutilisez-la pour créer un projet indépendant.");
 
     info->setWordWrap(true);
+
     layout->addWidget(info);
 
     auto *source = new QComboBox;
 
     source->addItem(
-        "Sélectionner un projet source",
-        QVariant()
-    );
+        "Sélectionner un projet source", QVariant());
 
-    auto *sauver = new QPushButton("Enregistrer comme modèle");
+    auto *sauver = new QPushButton(
+        "Enregistrer comme modèle");
+
+    sauver->setObjectName("primaryButton");
 
     auto *ligne = new QHBoxLayout;
 
@@ -120,30 +138,31 @@ bool ouvrirModelesProjets(QWidget *parent,
     table->setColumnHidden(0, true);
 
     table->horizontalHeader()->setSectionResizeMode(
-        QHeaderView::Stretch
-    );
+        QHeaderView::Stretch);
 
     table->setSelectionBehavior(
-        QAbstractItemView::SelectRows
-    );
+        QAbstractItemView::SelectRows);
 
     table->setSelectionMode(
-        QAbstractItemView::SingleSelection
-    );
+        QAbstractItemView::SingleSelection);
 
     table->setEditTriggers(
-        QAbstractItemView::NoEditTriggers
-    );
+        QAbstractItemView::NoEditTriggers);
+
+    table->setAlternatingRowColors(true);
 
     layout->addWidget(table, 1);
 
     auto *dupliquer = new QPushButton(
-        "Créer un projet à partir du modèle"
-    );
+        "Créer un projet à partir du modèle");
 
-    auto *supprimer = new QPushButton("Supprimer le modèle");
+    auto *supprimer = new QPushButton(
+        "Supprimer le modèle");
 
     auto *fermer = new QPushButton("Fermer");
+
+    dupliquer->setObjectName("primaryButton");
+    supprimer->setObjectName("dangerButton");
 
     auto *actions = new QHBoxLayout;
 
@@ -156,19 +175,23 @@ bool ouvrirModelesProjets(QWidget *parent,
 
     bool projetCree = false;
 
+    // Vérification des droits d'accès
+
     auto verifier = [&]() {
+
         if (autorise(utilisateurId, administrateur))
             return true;
 
         erreur(
             &dialogue,
-            "Session non autorisée. Reconnectez-vous."
-        );
+            "Session non autorisée. Reconnectez-vous.");
 
         return false;
     };
 
-    // Chargement des projets et des modèles
+    // ==========================================
+    // CHARGEMENT DES PROJETS ET DES MODELES
+    // ==========================================
 
     auto charger = [&]() {
 
@@ -178,8 +201,7 @@ bool ouvrirModelesProjets(QWidget *parent,
 
         source->addItem(
             "Sélectionner un projet source",
-            QVariant()
-        );
+            QVariant());
 
         if (!verifier())
             return;
@@ -187,10 +209,12 @@ bool ouvrirModelesProjets(QWidget *parent,
         QSqlQuery p(db);
 
         p.prepare(
-            QString("SELECT id, code, nom FROM projets")
-            + (administrateur ? "" : " WHERE gestionnaire_id=?")
-            + " ORDER BY nom"
-        );
+            QString(
+                "SELECT id, code, nom FROM projets")
+            + (administrateur
+                ? ""
+                : " WHERE gestionnaire_id=?")
+            + " ORDER BY nom");
 
         if (!administrateur)
             p.addBindValue(utilisateurId);
@@ -201,12 +225,12 @@ bool ouvrirModelesProjets(QWidget *parent,
         }
 
         while (p.next()) {
+
             source->addItem(
                 p.value(1).toString()
                 + " — "
                 + p.value(2).toString(),
-                p.value(0)
-            );
+                p.value(0));
         }
 
         p.finish();
@@ -217,11 +241,11 @@ bool ouvrirModelesProjets(QWidget *parent,
             QString(
                 "SELECT id, nom, projet_origine, "
                 "nombre_taches, budget_heures "
-                "FROM modeles_projets"
-            )
-            + (administrateur ? "" : " WHERE cree_par=?")
-            + " ORDER BY nom, id"
-        );
+                "FROM modeles_projets")
+            + (administrateur
+                ? ""
+                : " WHERE cree_par=?")
+            + " ORDER BY nom, id");
 
         if (!administrateur)
             q.addBindValue(utilisateurId);
@@ -238,13 +262,11 @@ bool ouvrirModelesProjets(QWidget *parent,
             table->insertRow(row);
 
             for (int i = 0; i < 5; ++i) {
+
                 table->setItem(
-                    row,
-                    i,
+                    row, i,
                     new QTableWidgetItem(
-                        q.value(i).toString()
-                    )
-                );
+                        q.value(i).toString()));
             }
         }
     };
@@ -262,10 +284,11 @@ bool ouvrirModelesProjets(QWidget *parent,
         fermer,
         &QPushButton::clicked,
         &dialogue,
-        &QDialog::accept
-    );
+        &QDialog::accept);
 
-    // Enregistrement d'un modèle de projet
+    // ==========================================
+    // ENREGISTRER UN PROJET COMME MODELE
+    // ==========================================
 
     QObject::connect(
         sauver,
@@ -276,10 +299,13 @@ bool ouvrirModelesProjets(QWidget *parent,
         if (!verifier())
             return;
 
-        const qlonglong id = source->currentData().toLongLong();
+        const qlonglong id =
+            source->currentData().toLongLong();
 
         if (id <= 0) {
-            erreur(&dialogue, "Sélectionnez un projet source.");
+            erreur(
+                &dialogue,
+                "Sélectionnez un projet source.");
             return;
         }
 
@@ -291,8 +317,7 @@ bool ouvrirModelesProjets(QWidget *parent,
             "Nom du modèle :",
             QLineEdit::Normal,
             QString(),
-            &ok
-        ).trimmed();
+            &ok).trimmed();
 
         if (!ok)
             return;
@@ -301,8 +326,7 @@ bool ouvrirModelesProjets(QWidget *parent,
 
             erreur(
                 &dialogue,
-                "Le nom doit contenir de 1 à 150 caractères."
-            );
+                "Le nom doit contenir de 1 à 150 caractères.");
 
             return;
         }
@@ -324,12 +348,13 @@ bool ouvrirModelesProjets(QWidget *parent,
 
         p.prepare(
             QString(
-                "SELECT code, nom, description, budget_heures, "
-                "date_debut, date_fin FROM projets WHERE id=?"
-            )
-            + (administrateur ? "" : " AND gestionnaire_id=?")
-            + " FOR UPDATE"
-        );
+                "SELECT code, nom, description, "
+                "budget_heures, date_debut, date_fin "
+                "FROM projets WHERE id=?")
+            + (administrateur
+                ? ""
+                : " AND gestionnaire_id=?")
+            + " FOR UPDATE");
 
         p.addBindValue(id);
 
@@ -337,7 +362,9 @@ bool ouvrirModelesProjets(QWidget *parent,
             p.addBindValue(utilisateurId);
 
         if (!p.exec() || !p.next()) {
+
             echec("Projet introuvable ou non autorisé.");
+
             return;
         }
 
@@ -346,7 +373,8 @@ bool ouvrirModelesProjets(QWidget *parent,
             + " — "
             + p.value(1).toString();
 
-        const QString description = p.value(2).toString();
+        const QString description =
+            p.value(2).toString();
 
         const QVariant budget = p.value(3);
 
@@ -355,10 +383,16 @@ bool ouvrirModelesProjets(QWidget *parent,
 
         p.finish();
 
-        if (!debut.isValid() || !fin.isValid() || fin < debut) {
+        if (!debut.isValid() ||
+            !fin.isValid() ||
+            fin < debut) {
+
             echec("Dates du projet source invalides.");
+
             return;
         }
+
+        // Enregistrement des tâches au format JSON
 
         QJsonArray taches;
 
@@ -367,8 +401,7 @@ bool ouvrirModelesProjets(QWidget *parent,
         t.prepare(
             "SELECT id, parent_id, titre, description, "
             "heures_estimees, date_echeance "
-            "FROM taches WHERE projet_id=? ORDER BY id"
-        );
+            "FROM taches WHERE projet_id=? ORDER BY id");
 
         t.addBindValue(id);
 
@@ -381,28 +414,37 @@ bool ouvrirModelesProjets(QWidget *parent,
 
             QJsonObject item;
 
-            item.insert("id", t.value(0).toString());
+            item.insert(
+                "id",
+                t.value(0).toString());
 
             item.insert(
                 "parent",
                 t.value(1).isNull()
-                ? QString()
-                : t.value(1).toString()
-            );
+                    ? QString()
+                    : t.value(1).toString());
 
-            item.insert("titre", t.value(2).toString());
+            item.insert(
+                "titre",
+                t.value(2).toString());
 
-            item.insert("description", t.value(3).toString());
+            item.insert(
+                "description",
+                t.value(3).toString());
 
-            item.insert("heures", t.value(4).toString());
+            item.insert(
+                "heures",
+                t.value(4).toString());
 
-            const QDate echeance = lireDate(t.value(5));
+            const QDate echeance =
+                lireDate(t.value(5));
 
             if (echeance.isValid()) {
+
                 item.insert(
                     "decalage",
-                    static_cast<int>(debut.daysTo(echeance))
-                );
+                    static_cast<int>(
+                        debut.daysTo(echeance)));
             }
 
             taches.append(item);
@@ -412,15 +454,14 @@ bool ouvrirModelesProjets(QWidget *parent,
 
         QSqlQuery insert(db);
 
-        // Correction JSON pour MySQL et ODBC
+        // Compatible avec MySQL et QODBC
 
         insert.prepare(
             "INSERT INTO modeles_projets "
             "(nom, cree_par, projet_origine, description, "
             "budget_heures, duree_jours, nombre_taches, "
             "structure_json) "
-            "VALUES (?,?,?,?,?,?,?,CONVERT(? USING utf8mb4))"
-        );
+            "VALUES (?,?,?,?,?,?,?,CONVERT(? USING utf8mb4))");
 
         insert.addBindValue(nom);
         insert.addBindValue(utilisateurId);
@@ -433,10 +474,7 @@ bool ouvrirModelesProjets(QWidget *parent,
         insert.addBindValue(
             QString::fromUtf8(
                 QJsonDocument(taches).toJson(
-                    QJsonDocument::Compact
-                )
-            )
-        );
+                    QJsonDocument::Compact)));
 
         if (!insert.exec()) {
             echec(insert.lastError().text());
@@ -455,12 +493,14 @@ bool ouvrirModelesProjets(QWidget *parent,
         QMessageBox::information(
             &dialogue,
             "Modèles",
-            "Modèle enregistré. Les affectations et "
-            "les heures réelles ne sont pas copiées."
-        );
+            "Modèle enregistré avec succès.\n\n"
+            "Les affectations et les heures réelles "
+            "ne sont pas copiées.");
     });
 
-    // Création d'un projet à partir d'un modèle
+    // ==========================================
+    // DUPLICATION D'UN MODELE
+    // ==========================================
 
     QObject::connect(
         dupliquer,
@@ -484,10 +524,10 @@ bool ouvrirModelesProjets(QWidget *parent,
             QString(
                 "SELECT nom, description, budget_heures, "
                 "duree_jours, structure_json "
-                "FROM modeles_projets WHERE id=?"
-            )
-            + (administrateur ? "" : " AND cree_par=?")
-        );
+                "FROM modeles_projets WHERE id=?")
+            + (administrateur
+                ? ""
+                : " AND cree_par=?"));
 
         q.addBindValue(id);
 
@@ -495,34 +535,45 @@ bool ouvrirModelesProjets(QWidget *parent,
             q.addBindValue(utilisateurId);
 
         if (!q.exec() || !q.next()) {
+
             erreur(
                 &dialogue,
-                "Modèle introuvable ou non autorisé."
-            );
+                "Modèle introuvable ou non autorisé.");
+
             return;
         }
 
-        const QString nomModele = q.value(0).toString();
+        const QString nomModele =
+            q.value(0).toString();
 
-        const QString descriptionModele = q.value(1).toString();
+        const QString descriptionModele =
+            q.value(1).toString();
 
-        const double budgetModele = q.value(2).toDouble();
+        const double budgetModele =
+            q.value(2).toDouble();
 
-        const int duree = q.value(3).toInt();
+        const int duree =
+            q.value(3).toInt();
 
-        const auto structure = q.value(4).toString().toUtf8();
+        const auto structure =
+            q.value(4).toString().toUtf8();
 
         q.finish();
+
+        // Lecture de la structure JSON
 
         QJsonParseError parse;
 
         const auto document =
-            QJsonDocument::fromJson(structure, &parse);
+            QJsonDocument::fromJson(
+                structure, &parse);
 
-        if (parse.error != QJsonParseError::NoError
-            || !document.isArray()) {
+        if (parse.error != QJsonParseError::NoError ||
+            !document.isArray()) {
 
-            erreur(&dialogue, "Structure du modèle invalide.");
+            erreur(
+                &dialogue,
+                "Structure du modèle invalide.");
 
             return;
         }
@@ -535,23 +586,28 @@ bool ouvrirModelesProjets(QWidget *parent,
 
         QList<QString> file;
 
+        // Reconstruction de la hiérarchie
+
         for (const auto &valeur : taches) {
 
-            const QJsonObject o = valeur.toObject();
+            const QJsonObject o =
+                valeur.toObject();
 
-            const QString ancien = o.value("id").toString();
+            const QString ancien =
+                o.value("id").toString();
 
-            const QString par = o.value("parent").toString();
+            const QString par =
+                o.value("parent").toString();
 
-            if (ancien.isEmpty()
-                || objets.contains(ancien)
-                || ancien == par
-                || o.value("titre").toString().trimmed().isEmpty()) {
+            if (ancien.isEmpty() ||
+                objets.contains(ancien) ||
+                ancien == par ||
+                o.value("titre").toString()
+                    .trimmed().isEmpty()) {
 
                 erreur(
                     &dialogue,
-                    "Hiérarchie du modèle invalide."
-                );
+                    "Hiérarchie du modèle invalide.");
 
                 return;
             }
@@ -582,42 +638,55 @@ bool ouvrirModelesProjets(QWidget *parent,
 
             erreur(
                 &dialogue,
-                "Le modèle contient une boucle ou un parent manquant."
-            );
+                "Le modèle contient une boucle "
+                "ou un parent manquant.");
 
             return;
         }
 
+        // ==========================================
+        // FORMULAIRE DU NOUVEAU PROJET
+        // ==========================================
+
         QDialog formulaire(&dialogue);
 
         formulaire.setWindowTitle(
-            "Nouveau projet depuis un modèle"
-        );
+            "Nouveau projet depuis un modèle");
+
+        formulaire.resize(550, 420);
 
         auto *form = new QFormLayout(&formulaire);
 
         auto *code = new QLineEdit;
+
         code->setMaxLength(64);
 
+        code->setPlaceholderText(
+            "Exemple : PRJ-006");
+
         auto *nom = new QLineEdit(nomModele);
+
         nom->setMaxLength(150);
 
-        auto *desc = new QLineEdit(descriptionModele);
+        auto *desc = new QLineEdit(
+            descriptionModele);
 
         auto *budget = new QDoubleSpinBox;
 
         budget->setRange(0, 99999999.99);
         budget->setDecimals(2);
         budget->setValue(budgetModele);
+        budget->setSuffix(" h");
 
-        auto *debut = new QDateEdit(QDate::currentDate());
+        auto *debut = new QDateEdit(
+            QDate::currentDate());
 
         debut->setCalendarPopup(true);
         debut->setDisplayFormat("yyyy-MM-dd");
 
         auto *fin = new QDateEdit(
-            QDate::currentDate().addDays(qMax(0, duree))
-        );
+            QDate::currentDate().addDays(
+                qMax(0, duree)));
 
         fin->setCalendarPopup(true);
         fin->setDisplayFormat("yyyy-MM-dd");
@@ -626,8 +695,7 @@ bool ouvrirModelesProjets(QWidget *parent,
 
         responsable->addItem(
             "Sélectionner un gestionnaire",
-            QVariant()
-        );
+            QVariant());
 
         QSqlQuery g(db);
 
@@ -635,10 +703,11 @@ bool ouvrirModelesProjets(QWidget *parent,
             "SELECT id, CONCAT(prenom, ' ', nom) "
             "FROM utilisateurs "
             "WHERE role='gestionnaire' AND actif=1 "
-            "ORDER BY nom, prenom"
-        )) {
+            "ORDER BY nom, prenom")) {
 
-            erreur(&dialogue, g.lastError().text());
+            erreur(
+                &dialogue,
+                g.lastError().text());
 
             return;
         }
@@ -647,17 +716,18 @@ bool ouvrirModelesProjets(QWidget *parent,
 
             responsable->addItem(
                 g.value(1).toString(),
-                g.value(0)
-            );
+                g.value(0));
         }
 
         g.finish();
 
+        // Le gestionnaire devient responsable
+        // de son propre projet.
+
         if (!administrateur) {
 
             responsable->setCurrentIndex(
-                responsable->findData(utilisateurId)
-            );
+                responsable->findData(utilisateurId));
 
             responsable->setEnabled(false);
         }
@@ -666,25 +736,23 @@ bool ouvrirModelesProjets(QWidget *parent,
         form->addRow("Nom :", nom);
         form->addRow("Description :", desc);
         form->addRow("Gestionnaire :", responsable);
-        form->addRow("Budget (h) :", budget);
+        form->addRow("Budget :", budget);
         form->addRow("Début :", debut);
         form->addRow("Fin :", fin);
 
         auto *note = new QLabel(
-            "Les tâches seront recréées à faire, "
-            "sans employé affecté. "
+            "Les tâches seront recréées avec le statut "
+            "À faire, sans employé affecté. "
             "Les échéances seront décalées selon "
-            "la nouvelle date de début."
-        );
+            "la nouvelle date de début.");
 
         note->setWordWrap(true);
 
         form->addRow(note);
 
         auto *boutons = new QDialogButtonBox(
-            QDialogButtonBox::Save
-            | QDialogButtonBox::Cancel
-        );
+            QDialogButtonBox::Save |
+            QDialogButtonBox::Cancel);
 
         form->addRow(boutons);
 
@@ -692,8 +760,7 @@ bool ouvrirModelesProjets(QWidget *parent,
             boutons,
             &QDialogButtonBox::rejected,
             &formulaire,
-            &QDialog::reject
-        );
+            &QDialog::reject);
 
         QObject::connect(
             boutons,
@@ -704,26 +771,30 @@ bool ouvrirModelesProjets(QWidget *parent,
             if (!verifier())
                 return;
 
-            const qlonglong resp = administrateur
-                ? responsable->currentData().toLongLong()
-                : utilisateurId;
+            const qlonglong resp =
+                administrateur
+                    ? responsable->currentData().toLongLong()
+                    : utilisateurId;
 
-            if (code->text().trimmed().isEmpty()
-                || nom->text().trimmed().isEmpty()
-                || resp <= 0
-                || fin->date() < debut->date()) {
+            if (code->text().trimmed().isEmpty() ||
+                nom->text().trimmed().isEmpty() ||
+                resp <= 0 ||
+                fin->date() < debut->date()) {
 
                 erreur(
                     &formulaire,
                     "Vérifiez le code, le nom, "
-                    "le responsable et les dates."
-                );
+                    "le responsable et les dates.");
 
                 return;
             }
 
             if (!db.transaction()) {
-                erreur(&formulaire, db.lastError().text());
+
+                erreur(
+                    &formulaire,
+                    db.lastError().text());
+
                 return;
             }
 
@@ -732,54 +803,60 @@ bool ouvrirModelesProjets(QWidget *parent,
                 erreur(&formulaire, msg);
             };
 
+            // Vérification du gestionnaire
+
             QSqlQuery verif(db);
 
             verif.prepare(
                 "SELECT id FROM utilisateurs "
                 "WHERE id=? AND role='gestionnaire' "
-                "AND actif=1 FOR UPDATE"
-            );
+                "AND actif=1 FOR UPDATE");
 
             verif.addBindValue(resp);
 
             if (!verif.exec() || !verif.next()) {
 
-                echec("Gestionnaire responsable non valide.");
+                echec(
+                    "Gestionnaire responsable non valide.");
 
                 return;
             }
 
             verif.finish();
 
+            // Vérification du modèle
+
             QSqlQuery modele(db);
 
             modele.prepare(
                 QString(
                     "SELECT structure_json "
-                    "FROM modeles_projets WHERE id=?"
-                )
-                + (administrateur ? "" : " AND cree_par=?")
-                + " FOR UPDATE"
-            );
+                    "FROM modeles_projets WHERE id=?")
+                + (administrateur
+                    ? ""
+                    : " AND cree_par=?")
+                + " FOR UPDATE");
 
             modele.addBindValue(id);
 
             if (!administrateur)
                 modele.addBindValue(utilisateurId);
 
-            if (!modele.exec()
-                || !modele.next()
-                || modele.value(0).toString().toUtf8() != structure) {
+            if (!modele.exec() ||
+                !modele.next() ||
+                modele.value(0).toString().toUtf8()
+                    != structure) {
 
                 echec(
                     "Modèle supprimé ou modifié. "
-                    "Rouvrez le formulaire."
-                );
+                    "Rouvrez le formulaire.");
 
                 return;
             }
 
             modele.finish();
+
+            // Création du nouveau projet
 
             QSqlQuery p(db);
 
@@ -787,8 +864,7 @@ bool ouvrirModelesProjets(QWidget *parent,
                 "INSERT INTO projets "
                 "(nom, description, date_debut, date_fin, "
                 "statut, code, budget_heures, gestionnaire_id) "
-                "VALUES (?,?,?,?,'en_attente',?,?,?)"
-            );
+                "VALUES (?,?,?,?,'en_attente',?,?,?)");
 
             p.addBindValue(nom->text().trimmed());
             p.addBindValue(desc->text());
@@ -807,12 +883,13 @@ bool ouvrirModelesProjets(QWidget *parent,
 
             QSqlQuery idProjet(db);
 
-            if (!idProjet.exec("SELECT LAST_INSERT_ID()")
-                || !idProjet.next()) {
+            if (!idProjet.exec(
+                    "SELECT LAST_INSERT_ID()") ||
+                !idProjet.next()) {
 
                 echec(
-                    "Impossible de récupérer le nouvel identifiant."
-                );
+                    "Impossible de récupérer "
+                    "le nouvel identifiant.");
 
                 return;
             }
@@ -824,10 +901,15 @@ bool ouvrirModelesProjets(QWidget *parent,
 
             if (nouveauProjet <= 0) {
 
-                echec("Identifiant du nouveau projet absent.");
+                echec(
+                    "Identifiant du nouveau projet absent.");
 
                 return;
             }
+
+            // ==========================================
+            // DUPLICATION DES TACHES ET SOUS-TACHES
+            // ==========================================
 
             QHash<QString, qlonglong> nouveauxIds;
 
@@ -838,8 +920,8 @@ bool ouvrirModelesProjets(QWidget *parent,
                 const QString par =
                     o.value("parent").toString();
 
-                if (!par.isEmpty()
-                    && !nouveauxIds.contains(par)) {
+                if (!par.isEmpty() &&
+                    !nouveauxIds.contains(par)) {
 
                     echec("Parent du modèle absent.");
 
@@ -853,46 +935,40 @@ bool ouvrirModelesProjets(QWidget *parent,
                     "(projet_id, parent_id, titre, "
                     "description, assigne_a, statut, "
                     "heures_estimees, date_echeance) "
-                    "VALUES (?,?,?,?,NULL,'a_faire',?,?)"
-                );
+                    "VALUES (?,?,?,?,NULL,'a_faire',?,?)");
 
                 t.addBindValue(nouveauProjet);
 
                 t.addBindValue(
                     par.isEmpty()
-                    ? QVariant()
-                    : QVariant::fromValue(
-                        nouveauxIds.value(par)
-                    )
-                );
+                        ? QVariant()
+                        : QVariant::fromValue(
+                            nouveauxIds.value(par)));
 
                 t.addBindValue(
-                    o.value("titre").toString()
-                );
+                    o.value("titre").toString());
 
                 t.addBindValue(
-                    o.value("description").toString()
-                );
+                    o.value("description").toString());
 
                 t.addBindValue(
-                    o.value("heures").toString()
-                );
+                    o.value("heures").toString());
 
                 const QDate date =
                     o.contains("decalage")
-                    ? debut->date().addDays(
-                        o.value("decalage").toInt()
-                    )
-                    : QDate();
+                        ? debut->date().addDays(
+                            o.value("decalage").toInt())
+                        : QDate();
 
                 t.addBindValue(
                     date.isValid()
-                    ? QVariant(date)
-                    : QVariant()
-                );
+                        ? QVariant(date)
+                        : QVariant());
 
                 if (!t.exec()) {
+
                     echec(t.lastError().text());
+
                     return;
                 }
 
@@ -900,13 +976,13 @@ bool ouvrirModelesProjets(QWidget *parent,
 
                 QSqlQuery idTache(db);
 
-                if (!idTache.exec("SELECT LAST_INSERT_ID()")
-                    || !idTache.next()) {
+                if (!idTache.exec(
+                        "SELECT LAST_INSERT_ID()") ||
+                    !idTache.next()) {
 
                     echec(
                         "Impossible de récupérer "
-                        "l'identifiant de la tâche."
-                    );
+                        "l'identifiant de la tâche.");
 
                     return;
                 }
@@ -923,11 +999,16 @@ bool ouvrirModelesProjets(QWidget *parent,
                     return;
                 }
 
-                nouveauxIds.insert(ancien, nouveauId);
+                nouveauxIds.insert(
+                    ancien, nouveauId);
             }
 
+            // Validation de la transaction
+
             if (!db.commit()) {
+
                 echec(db.lastError().text());
+
                 return;
             }
 
@@ -943,12 +1024,14 @@ bool ouvrirModelesProjets(QWidget *parent,
             QMessageBox::information(
                 &dialogue,
                 "Modèles",
-                "Nouveau projet indépendant créé."
-            );
+                "Nouveau projet indépendant "
+                "créé avec succès.");
         }
     });
 
-    // Suppression d'un modèle
+    // ==========================================
+    // SUPPRESSION D'UN MODELE
+    // ==========================================
 
     QObject::connect(
         supprimer,
@@ -963,19 +1046,22 @@ bool ouvrirModelesProjets(QWidget *parent,
 
         if (id <= 0) {
 
-            erreur(&dialogue, "Sélectionnez un modèle.");
+            erreur(
+                &dialogue,
+                "Sélectionnez un modèle.");
 
             return;
         }
 
         if (QMessageBox::question(
-            &dialogue,
-            "Confirmer la suppression",
-            "Supprimer définitivement ce modèle ? "
-            "Les projets déjà créés ne seront pas modifiés.",
-            QMessageBox::Yes | QMessageBox::No,
-            QMessageBox::No
-        ) != QMessageBox::Yes) {
+                &dialogue,
+                "Confirmer la suppression",
+                "Supprimer définitivement ce modèle ?\n\n"
+                "Les projets déjà créés "
+                "ne seront pas modifiés.",
+                QMessageBox::Yes | QMessageBox::No,
+                QMessageBox::No)
+                != QMessageBox::Yes) {
 
             return;
         }
@@ -987,10 +1073,10 @@ bool ouvrirModelesProjets(QWidget *parent,
 
         q.prepare(
             QString(
-                "DELETE FROM modeles_projets WHERE id=?"
-            )
-            + (administrateur ? "" : " AND cree_par=?")
-        );
+                "DELETE FROM modeles_projets WHERE id=?")
+            + (administrateur
+                ? ""
+                : " AND cree_par=?"));
 
         q.addBindValue(id);
 
@@ -999,7 +1085,9 @@ bool ouvrirModelesProjets(QWidget *parent,
 
         if (!q.exec()) {
 
-            erreur(&dialogue, q.lastError().text());
+            erreur(
+                &dialogue,
+                q.lastError().text());
 
             return;
         }
@@ -1008,11 +1096,19 @@ bool ouvrirModelesProjets(QWidget *parent,
 
             erreur(
                 &dialogue,
-                "Modèle introuvable ou non autorisé."
-            );
+                "Modèle introuvable ou non autorisé.");
+
+            charger();
+
+            return;
         }
 
         charger();
+
+        QMessageBox::information(
+            &dialogue,
+            "Modèles",
+            "Modèle supprimé avec succès.");
     });
 
     charger();

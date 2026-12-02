@@ -1,48 +1,297 @@
-# LAG Inc. – 6GEI505
+# LAG Inc. - Gestion de projets et du temps
 
-Application de gestion de projets et du temps, C++17, Qt 6 Widgets/Sql et MySQL.
+## Projet final - 6GEI505
 
-## Démarrage (Windows / CLion)
+Université du Québec à Chicoutimi (UQAC)
 
-1. Installer Qt 6 (Widgets, Sql et pilote QMYSQL ou QODBC compatible avec le compilateur), CMake et MySQL.
-2. Pour une installation neuve, exécuter `sql/01_schema.sql` dans MySQL Workbench. Pour une base existante, sauvegarder les données et comparer la structure des tables : CREATE TABLE IF NOT EXISTS ne réalise pas de migration.
-3. Configurer les variables d'environnement dans CLion (Run > Edit Configurations) : LAG_DB_USER et LAG_DB_PASSWORD, et si nécessaire LAG_DB_HOST (127.0.0.1), LAG_DB_PORT (3306), LAG_DB_NAME (lag_inc). Utiliser un compte MySQL dédié, avec les droits nécessaires sur cette base. Ne pas commiter les identifiants.
-4. Recharger CMake, compiler et lancer LAG_Inc.
+### Membres de l'équipe
 
-## État de développement
+- Moussa Camara
+- Amadou Founey Diallo
 
-Cette branche intègre les travaux du sprint 4 et prépare leur validation. Les écrans de connexion, projets et tâches restent à tester sur Windows avec une vraie base MySQL. Le rôle administrateur et la gestion des comptes sont ajoutés, mais restent à tester. Le contrôle de propriété des projets et les champs code, responsable et budget ont été ajoutés et restent à tester. La hiérarchie des tâches et la vue Kanban sont ajoutées et restent à tester. Les modèles de projets sont ajoutés et restent à tester. Les feuilles de temps (saisie, consultation et soumission) sont ajoutées et restent à tester. Le traitement des approbations et les indicateurs estimé/réel sont ajoutés et restent à tester. L'inscription publique crée uniquement un compte Employé.
+## 1. Présentation du projet
 
-Les rapports et maquettes antérieurs sont conservés dans docs/ et sprint_reports/.
+LAG Inc. est une application de gestion de projets, de tâches et
+du temps de travail.
 
-## Initialisation de l'administrateur (US-01)
+Elle permet aux administrateurs, aux gestionnaires et aux
+employés de collaborer dans un environnement commun.
 
-Sur une base existante, sauvegarder puis exécuter `sql/02_role_administrateur.sql`. Sur une installation neuve, le schéma 01 contient déjà les trois rôles. Créer un compte dédié depuis l'écran d'inscription et, dans MySQL Workbench, attribuer le rôle administrateur à ce seul compte en adaptant la requête commentée du script 02. Ne pas publier son mot de passe. Se reconnecter pour voir le menu Utilisateurs. Tester création, modification, désactivation et refus d'accès des comptes employés. La gestion des sessions déjà ouvertes après un changement de rôle reste à renforcer ; ne pas utiliser cette version comme système de sécurité de production.
+## 2. Technologies utilisées
 
-## Migration des projets (US-02, US-11)
+- C++17
+- Qt 6 Widgets
+- MySQL
+- QMYSQL / QODBC
+- CMake
+- CLion
+- Git et GitHub
 
-Sur une base antérieure, effectuer une sauvegarde puis appliquer `sql/03_projets_responsables.sql` une seule fois après le script 02 (vérifier les types réels des clés avant les ALTER TABLE). Ne pas lancer ce script sur une installation neuve : le schéma 01 contient les champs. Les projets existants restent sans responsable jusqu'à ce que l'administrateur les attribue. Le statut « en_cours » correspond à un projet actif. Les gestionnaires modifient leurs projets et leurs tâches ; les autres projets sont consultables en lecture seule. Le responsable d'un nouveau projet est automatiquement le gestionnaire connecté, ou choisi par l'administrateur. Tester avec deux gestionnaires, un administrateur et un employé. Cette séparation dans l'application ne constitue pas une isolation de sécurité MySQL pour un utilisateur disposant directement du compte SQL partagé.
+## 3. Fonctionnalités principales
 
-## Sous-tâches et Kanban (US-03, US-06)
+### Administrateur
 
-Sur une base existante, sauvegarder puis appliquer `sql/04_hierarchie_taches.sql` après les migrations précédentes. Sur une installation neuve, le script 01 suffit. Dans Tâches, sélectionner un projet puis créer ou modifier une tâche en choisissant sa tâche parente (ou aucune). Le parent doit appartenir au même projet ; les boucles sont refusées par l'application, et la suppression d'une tâche ayant des enfants est bloquée. La liste indique la profondeur de chaque sous-tâche. Le bouton Vue Kanban affiche les trois statuts et leurs compteurs. Le double-clic ouvre la modification pour un utilisateur autorisé ; pas de glisser-déposer. Les employés ne voient toujours que leurs tâches affectées. Tests à réaliser : trois niveaux ou plus, changement de parent, tentative de boucle, parent d'un autre projet, suppression d'un parent, changement de statut, lecture seule d'un autre gestionnaire.
+- Gestion des utilisateurs.
+- Création et modification des comptes.
+- Activation et désactivation des comptes.
+- Attribution des rôles.
+- Réinitialisation des mots de passe.
+- Gestion de l'ensemble des projets.
+- Gestion des tâches et sous-tâches.
+- Consultation des feuilles de temps.
+- Approbation des heures.
+- Consultation des statistiques.
 
-## Modèles de projets (US-04)
+### Gestionnaire
 
-Sur une base existante, appliquer `sql/05_modeles_projets.sql` après sauvegarde et les migrations précédentes. Une installation neuve utilise uniquement le script 01. Dans Projets > Modèles de projets, sélectionner un projet autorisé, enregistrer un modèle, puis sélectionner ce modèle et créer un nouveau projet avec un code unique. La copie préserve la hiérarchie et les estimations, décale les échéances et remet les tâches à faire, sans affectation ni saisie de temps. Le modèle est indépendant du projet d'origine. Le gestionnaire voit ses modèles ; l'administrateur peut tous les consulter et gérer. La suppression exige une confirmation et ne supprime aucun projet. Vérifier les doublons de code, l'indépendance de la copie, les sous-tâches, les accès et la suppression annulée/confirmée. Les tests Windows/MySQL restent à réaliser.
+- Création et gestion de ses projets.
+- Consultation des autres projets.
+- Création des tâches et sous-tâches.
+- Affectation des tâches aux employés.
+- Suivi des tâches avec la vue Kanban.
+- Création et utilisation des modèles de projets.
+- Approbation ou rejet des feuilles de temps.
+- Comparaison des heures estimées et réelles.
 
-## Feuilles de temps (US-07, US-08)
+### Employé
 
-Pour une base existante, sauvegarder puis exécuter `sql/06_feuilles_temps.sql` après les migrations précédentes. Sur une base neuve, exécuter seulement le schéma 01. L'employé sélectionne une semaine (lundi à dimanche), une tâche ouverte qui lui est affectée, une date, une durée positive et éventuellement des notes. Le total quotidien est limité à 24 h. Le total hebdomadaire est calculé depuis MySQL. Les brouillons et feuilles rejetées sont modifiables ; les feuilles soumises ou approuvées ne le sont pas. La soumission crée une demande en attente par projet et remet les décisions à zéro lors d'une nouvelle soumission. Le gestionnaire consulte uniquement les saisies soumises de ses projets ; l'administrateur a une vue globale en lecture seule. La décision d'approbation est gérée dans le module Approbations. Les tâches possédant des saisies ne peuvent pas être supprimées (clé étrangère). Tester avec des données fictives avant toute utilisation réelle.
+- Consultation de ses projets.
+- Consultation des tâches qui lui sont affectées.
+- Saisie des heures de travail.
+- Modification des saisies non verrouillées.
+- Soumission des feuilles de temps.
+- Consultation des décisions d'approbation.
 
-## Approbations et suivi des heures (US-09, US-10)
+## 4. Sécurité
 
-Aucune nouvelle migration : le script 06 fournit les tables nécessaires. Le gestionnaire traite seulement les demandes de ses projets. L'administrateur consulte toutes les demandes, sans pouvoir décider à la place du gestionnaire (choix de conception à confirmer avec le client). Une feuille est approuvée uniquement après accord de tous les projets ; un rejet avec motif retourne la feuille complète à l'employé. La nouvelle soumission réinitialise les décisions. Les feuilles soumises et approuvées restent verrouillées par l'application. Les décisions et changements de statut sont transactionnels. Le tableau de bord affiche les heures hebdomadaires saisies pour l'employé, approuvées pour la gestion, et un bouton de comparaison estimé/réel par projet et tâche (seules les feuilles entièrement approuvées sont comptabilisées). Les heures des tâches parentes et enfants sont additionnées : éviter les estimations redondantes. L'écart vaut réel moins estimé. Tester avec deux gestionnaires et une feuille multi-projets, notamment refus, correction, resoumission et verrouillage. Les tests Windows/MySQL restent à exécuter.
+L'application intègre les mécanismes suivants :
 
-## Validation avant intégration
+- Authentification par courriel et mot de passe.
+- Stockage des mots de passe sous forme hachée.
+- Contrôle des accès selon les rôles.
+- Vérification des comptes actifs.
+- Utilisation de requêtes SQL préparées.
+- Réinitialisation par un administrateur autorisé.
+- Confirmation du mot de passe administrateur.
+- Changement obligatoire du mot de passe temporaire.
+- Verrouillage des feuilles de temps approuvées.
 
-Compiler avec `cmake -S . -B build` puis `cmake --build build --config Debug` (utiliser le kit Qt de CLion ou préciser CMAKE_PREFIX_PATH si nécessaire). Lancer `ctest --test-dir build -C Debug --output-on-failure`. Le test automatisé password_hash vérifie le module de hachage existant, pas les parcours de l'application. Les tests manuels sont répertoriés dans docs/plan_validation_finale.md. Ne pas exécuter les migrations 02–06 sur une base neuve qui utilise déjà le schéma 01. Aucune fusion dans main avant validation de l'équipe.
+Lors d'une réinitialisation, l'administrateur attribue un
+mot de passe temporaire à l'utilisateur.
 
-## Connexion MySQL par ODBC sous Windows
+À sa prochaine connexion, l'utilisateur doit choisir un
+nouveau mot de passe personnel avant d'accéder à son espace.
 
-Si Qt ne fournit pas QMYSQL, utiliser le pilote Qt QODBC et MySQL Connector/ODBC 64 bits. Configurer LAG_DB_DRIVER=QODBC et LAG_DB_DSN=LAG_Inc (ou le nom réel du DSN 64 bits). Si le DSN possède déjà ses paramètres de connexion, ne pas définir LAG_DB_USER ni LAG_DB_PASSWORD : le mode QODBC utilise directement le DSN. Sinon, renseigner les deux variables localement, jamais dans Git. En PowerShell, retirer les anciennes valeurs de session avec `Remove-Item Env:LAG_DB_USER, Env:LAG_DB_PASSWORD -ErrorAction SilentlyContinue`. Sans LAG_DB_NAME explicite, le DSN détermine la base ; avec LAG_DB_NAME, l'application sélectionne la base indiquée après connexion. Le mode QMYSQL reste disponible par défaut. Tester ODBC, les transactions, les dates et la duplication sur une base séparée avant de modifier les données existantes. Les identifiants des copies sont récupérés par SELECT LAST_INSERT_ID() sur la même connexion MySQL, y compris en mode ODBC.
+## 5. Base de données
+
+La base de données MySQL comprend sept tables :
+
+- utilisateurs
+- projets
+- taches
+- modeles_projets
+- feuilles_temps
+- saisies_temps
+- approbations_temps
+
+Les relations entre les tables sont assurées par des clés
+primaires et des clés étrangères.
+
+## 6. Structure du projet
+
+```text
+LAG-Inc/
+|-- sql/
+|   |-- 01_schema.sql
+|   |-- 02_role_administrateur.sql
+|   |-- 03_projets_responsables.sql
+|   |-- 04_hierarchie_taches.sql
+|   |-- 05_modeles_projets.sql
+|   |-- 06_feuilles_temps.sql
+|   |-- 07_mots_de_passe_temporaires.sql
+|-- src/
+|   |-- security/
+|   |   |-- PasswordHash.h
+|   |-- views/
+|   |   |-- AuthWindow.cpp
+|   |   |-- AuthWindow.h
+|   |   |-- DashboardWindow.cpp
+|   |   |-- DashboardWindow.h
+|   |   |-- ProjectTemplates.cpp
+|   |   |-- ProjectTemplates.h
+|   |   |-- TimesheetPage.cpp
+|   |   |-- TimesheetPage.h
+|   |   |-- ApprovalPage.cpp
+|   |   |-- ApprovalPage.h
+|   |-- main.cpp
+|-- tests/
+|-- CMakeLists.txt
+|-- README.md
+```
+
+## 7. Installation
+
+### Prérequis
+
+- Qt 6 avec les modules Widgets et SQL.
+- Compilateur compatible C++17.
+- CMake.
+- Serveur MySQL.
+- Pilote QMYSQL ou QODBC.
+- MySQL Connector/ODBC 64 bits si QODBC est utilisé.
+
+### Nouvelle base de données
+
+Exécuter le fichier suivant dans MySQL :
+
+```text
+sql/01_schema.sql
+```
+
+Ce script crée la base lag_inc et les tables nécessaires.
+
+### Base de données existante
+
+Effectuer une sauvegarde avant toute migration.
+
+Appliquer uniquement les migrations nécessaires à la
+structure existante.
+
+Pour ajouter la gestion des mots de passe temporaires :
+
+```text
+sql/07_mots_de_passe_temporaires.sql
+```
+
+Sélectionner la bonne base avant d'exécuter la migration.
+
+## 8. Configuration dans CLion
+
+Ouvrir le projet à partir du fichier CMakeLists.txt.
+
+Accéder à :
+
+Run > Edit Configurations > Environment variables
+
+### Configuration avec QODBC
+
+```ini
+LAG_DB_DRIVER=QODBC
+LAG_DB_DSN=LAG_Inc
+LAG_DB_NAME=lag_inc
+```
+
+Le DSN doit être configuré dans Windows avec les paramètres
+de connexion MySQL appropriés.
+
+Ajouter également le dossier bin de Qt à la variable PATH.
+
+Pour utiliser QMYSQL, configurer les variables de connexion :
+
+```ini
+LAG_DB_DRIVER=QMYSQL
+LAG_DB_HOST=127.0.0.1
+LAG_DB_PORT=3306
+LAG_DB_NAME=lag_inc
+LAG_DB_USER=utilisateur_mysql
+LAG_DB_PASSWORD=mot_de_passe_mysql
+```
+
+Ne jamais publier les véritables identifiants de connexion
+dans le dépôt GitHub.
+
+## 9. Initialisation de l'administrateur
+
+Créer un premier compte depuis l'interface d'inscription.
+
+Depuis une session MySQL autorisée, attribuer le rôle
+administrateur à ce compte.
+
+```sql
+UPDATE utilisateurs
+SET role = 'administrateur'
+WHERE courriel = 'admin@laginc.com'
+AND actif = 1;
+```
+
+Adapter le courriel au compte réellement créé.
+
+Cette opération doit être effectuée uniquement lors de
+l'initialisation autorisée de l'application.
+
+## 10. Lancement
+
+1. Ouvrir le projet dans CLion.
+2. Recharger la configuration CMake.
+3. Sélectionner la cible LAG_Inc.
+4. Compiler le projet.
+5. Exécuter l'application.
+6. Se connecter avec un compte valide.
+
+## 11. Tests fonctionnels
+
+Tests réalisés le 2 décembre 2026 :
+
+| Fonctionnalité | Résultat |
+|---|---|
+| Compilation et lancement | Réussi |
+| Connexion MySQL | Réussi |
+| Connexion administrateur | Réussi |
+| Connexion gestionnaire | Réussi |
+| Connexion employé | Réussi |
+| Affichage des projets récents | Réussi |
+| Réinitialisation du mot de passe | Réussi |
+| Changement obligatoire du mot de passe | Réussi |
+| Création de projets | Réussi |
+| Création de tâches | Réussi |
+| Création de sous-tâches | Réussi |
+| Affectation des employés | Réussi |
+| Vue Kanban | Réussi |
+| Saisie des heures | Réussi |
+| Soumission des feuilles de temps | Réussi |
+| Approbation des heures | Réussi |
+| Verrouillage des feuilles approuvées | Réussi |
+| Comparaison des heures | Réussi |
+| Création des modèles | Réussi |
+| Duplication des projets | Réussi |
+| Indépendance des projets dupliqués | Réussi |
+
+## 12. Scénario de validation
+
+Deux projets ont été utilisés pour vérifier la duplication :
+
+- PRJ-006 : Développement du portail étudiant UQAC.
+- PRJ-007 : Développement du portail enseignant UQAC.
+
+| Indicateur | PRJ-006 | PRJ-007 |
+|---|---:|---:|
+| Budget | 120 h | 120 h |
+| Heures estimées | 40 h | 20 h |
+| Heures réelles | 5 h | 0 h |
+
+Les résultats confirment que les tâches sont dupliquées
+sans transférer les heures travaillées.
+
+Les modifications du nouveau projet n'affectent pas
+le projet original.
+
+## 13. Limites et vérifications restantes
+
+- Tester une installation sur un autre ordinateur.
+- Vérifier le refus du mot de passe temporaire après
+  son remplacement.
+- Améliorer éventuellement la gestion des sessions ouvertes.
+- Éviter le double comptage des estimations entre les
+  tâches principales et leurs sous-tâches.
+- Vérifier l'ensemble des cas limites de sécurité.
+
+## 14. Conclusion
+
+LAG Inc. permet de centraliser la gestion des projets,
+des tâches, des utilisateurs et des heures de travail.
+
+L'application dispose de trois espaces adaptés aux rôles
+des utilisateurs et prend en charge le processus allant
+de la création d'un projet à l'approbation des heures.
+
+Projet universitaire - UQAC - Automne 2026.

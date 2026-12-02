@@ -4,6 +4,9 @@
 #include "../security/PasswordHash.h"
 
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QCryptographicHash>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -204,6 +207,16 @@ AuthWindow::AuthWindow(QWidget *parent)
 
     layoutConnexion->addSpacing(15);
     layoutConnexion->addWidget(boutonConnexion);
+
+    auto *boutonOublie = new QPushButton("Mot de passe oublié ?");
+    boutonOublie->setObjectName("secondaryButton");
+    layoutConnexion->addWidget(boutonOublie);
+    connect(boutonOublie, &QPushButton::clicked, this, [this]() {
+        QMessageBox::information(this, "Mot de passe oublié",
+            "Contactez votre administrateur avec votre courriel. "
+            "Il pourra vous attribuer un mot de passe temporaire. "
+            "Ne communiquez jamais votre mot de passe personnel.");
+    });
     layoutConnexion->addSpacing(12);
 
     auto *separateur = new QLabel(
@@ -557,7 +570,7 @@ AuthWindow::AuthWindow(QWidget *parent)
             // Recuperer aussi l'identifiant MySQL.
             if (!requete.prepare(
                 "SELECT prenom, mot_de_passe_hash, "
-                "actif, role, id "
+                "actif, role, id, doit_changer_mdp "
                 "FROM utilisateurs "
                 "WHERE courriel = ? LIMIT 1")) {
 
@@ -602,6 +615,8 @@ AuthWindow::AuthWindow(QWidget *parent)
             const qlonglong idUtilisateur =
                 requete.value(4).toLongLong();
 
+            const bool changementObligatoire = requete.value(5).toBool();
+            const QString ancienHash = requete.value(1).toString();
             requete.finish();
 
             if (roleUtilisateur != "gestionnaire" &&
@@ -612,6 +627,73 @@ AuthWindow::AuthWindow(QWidget *parent)
                     this, "Connexion",
                     "Le rôle de ce compte est invalide "
                     "dans MySQL.");
+                return;
+            }
+
+            // Un mot de passe temporaire ne donne pas accès au tableau de bord.
+            if (changementObligatoire) {
+                QDialog dialogue(this);
+                dialogue.setWindowTitle("Changement obligatoire du mot de passe");
+                dialogue.setMinimumWidth(430);
+                auto *form = new QFormLayout(&dialogue);
+                auto *info = new QLabel(
+                    "Votre mot de passe est temporaire. Choisissez un mot de passe "
+                    "personnel avant de continuer (8 caractères minimum).");
+                info->setWordWrap(true);
+                form->addRow(info);
+
+                auto *nouveau = new QLineEdit;
+                auto *confirmer = new QLineEdit;
+                nouveau->setEchoMode(QLineEdit::Password);
+                confirmer->setEchoMode(QLineEdit::Password);
+                form->addRow("Nouveau mot de passe :", nouveau);
+                form->addRow("Confirmer le mot de passe :", confirmer);
+                auto *boutons = new QDialogButtonBox(
+                    QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+                boutons->button(QDialogButtonBox::Save)->setText("Enregistrer");
+                boutons->button(QDialogButtonBox::Cancel)->setText("Annuler");
+                form->addRow(boutons);
+                connect(boutons, &QDialogButtonBox::rejected,
+                        &dialogue, &QDialog::reject);
+                connect(boutons, &QDialogButtonBox::accepted,
+                        &dialogue, [&]() {
+                    const QString secret = nouveau->text();
+                    if (secret.size() < 8 || secret != confirmer->text()) {
+                        QMessageBox::warning(&dialogue, "Validation",
+                            "Utilisez au moins 8 caractères et confirmez le mot de passe.");
+                        return;
+                    }
+                    if (secret == mdp) {
+                        QMessageBox::warning(&dialogue, "Validation",
+                            "Choisissez un mot de passe différent du mot de passe temporaire.");
+                        return;
+                    }
+                    QSqlQuery maj;
+                    if (!maj.prepare(
+                        "UPDATE utilisateurs SET mot_de_passe_hash=?, doit_changer_mdp=0 "
+                        "WHERE id=? AND actif=1 AND doit_changer_mdp=1 "
+                        "AND BINARY mot_de_passe_hash=BINARY ? AND role=?")) {
+                        QMessageBox::warning(&dialogue, "MySQL", maj.lastError().text());
+                        return;
+                    }
+                    maj.addBindValue(nouveauHash(secret));
+                    maj.addBindValue(idUtilisateur);
+                    maj.addBindValue(ancienHash);
+                    maj.addBindValue(roleUtilisateur);
+                    if (!maj.exec() || maj.numRowsAffected() != 1) {
+                        QMessageBox::warning(&dialogue, "Sécurité",
+                            "Changement impossible. Reconnectez-vous ou contactez l'administrateur.");
+                        return;
+                    }
+                    dialogue.accept();
+                });
+                const int resultat = dialogue.exec();
+                motDePasseConnexion->clear();
+                if (resultat == QDialog::Accepted) {
+                    QMessageBox::information(this, "Mot de passe modifié",
+                        "Connectez-vous maintenant avec votre nouveau mot de passe personnel.");
+                }
+                motDePasseConnexion->setFocus();
                 return;
             }
 

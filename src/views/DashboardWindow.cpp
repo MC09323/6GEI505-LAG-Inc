@@ -1,4 +1,3 @@
-
 #include "DashboardWindow.h"
 #include "AuthWindow.h"
 #include "ProjectTemplates.h"
@@ -306,7 +305,7 @@ DashboardWindow::DashboardWindow(
     auto *layoutAccueil =
         new QVBoxLayout(accueil);
 
-    layoutAccueil->setSpacing(22);
+    layoutAccueil->setSpacing(10);
 
     auto *resume = new QLabel(
         estAdministrateur ? "Vue d'ensemble de LAG Inc." : estGestionnaire
@@ -397,9 +396,10 @@ DashboardWindow::DashboardWindow(
                   "Projet", "Tâche", "Statut"
               });
 
-    tableRecents->setMaximumHeight(245);
+    tableRecents->setMinimumHeight(160);
+    tableRecents->verticalHeader()->setDefaultSectionSize(28);
 
-    layoutAccueil->addWidget(tableRecents);
+    layoutAccueil->addWidget(tableRecents, 1);
 
     auto *messageAccueil = new QLabel;
 
@@ -417,7 +417,6 @@ DashboardWindow::DashboardWindow(
     resumeComptes->setWordWrap(true);
     resumeComptes->setVisible(estAdministrateur);
     layoutAccueil->addWidget(resumeComptes);
-    layoutAccueil->addStretch();
 
     pages->addWidget(accueil);
 
@@ -2545,7 +2544,7 @@ DashboardWindow::DashboardWindow(
             form->addRow("Courriel", email);
             form->addRow("Rôle", role);
             form->addRow("État", actif);
-            if (!edition) form->addRow("Mot de passe initial", mdp);
+            if (!edition) form->addRow("Mot de passe temporaire", mdp);
             else mdp->hide();
             if (edition) {
                 QSqlQuery q;
@@ -2576,7 +2575,7 @@ DashboardWindow::DashboardWindow(
                 QSqlQuery q;
                 const bool ok = edition
                     ? q.prepare("UPDATE utilisateurs SET prenom=?, nom=?, courriel=?, role=?, actif=? WHERE id=? AND id<>?")
-                    : q.prepare("INSERT INTO utilisateurs (prenom,nom,courriel,role,actif,mot_de_passe_hash) VALUES (?,?,?,?,?,?)");
+                    : q.prepare("INSERT INTO utilisateurs (prenom,nom,courriel,role,actif,mot_de_passe_hash,doit_changer_mdp) VALUES (?,?,?,?,?,?,1)");
                 if (!ok) { QMessageBox::warning(&dialogue, "MySQL", q.lastError().text()); return; }
                 q.addBindValue(p); q.addBindValue(n); q.addBindValue(e);
                 q.addBindValue(role->currentData()); q.addBindValue(actif->isChecked());
@@ -2589,6 +2588,81 @@ DashboardWindow::DashboardWindow(
         };
         connect(ajouter, &QPushButton::clicked, this, [=]() { formulaire(false); });
         connect(modifier, &QPushButton::clicked, this, [=]() { formulaire(true); });
+
+        auto *resetPassword = new QPushButton("Réinitialiser le mot de passe");
+        resetPassword->setObjectName("secondaryButton");
+        actions->insertWidget(2, resetPassword);
+
+        connect(resetPassword, &QPushButton::clicked, this, [=]() {
+            if (!adminAutorise()) return;
+            const int ligne = table->currentRow();
+            if (ligne < 0 || !table->item(ligne, 0) || !table->item(ligne, 3)) {
+                QMessageBox::warning(this, "Utilisateurs", "Sélectionnez un utilisateur.");
+                return;
+            }
+            const qlonglong id = table->item(ligne, 0)->text().toLongLong();
+            if (id <= 0) return;
+
+            QDialog dialogue(this);
+            dialogue.setWindowTitle("Réinitialiser le mot de passe");
+            dialogue.setMinimumWidth(450);
+            auto *form = new QFormLayout(&dialogue);
+            auto *admin = new QLineEdit;
+            auto *mdp = new QLineEdit;
+            auto *confirmation = new QLineEdit;
+            admin->setEchoMode(QLineEdit::Password);
+            mdp->setEchoMode(QLineEdit::Password);
+            confirmation->setEchoMode(QLineEdit::Password);
+            form->addRow("Compte sélectionné :", new QLabel(table->item(ligne, 3)->text()));
+            form->addRow("Mot de passe administrateur :", admin);
+            form->addRow("Mot de passe temporaire :", mdp);
+            form->addRow("Confirmation :", confirmation);
+
+            auto *boutons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+            boutons->button(QDialogButtonBox::Save)->setText("Réinitialiser");
+            boutons->button(QDialogButtonBox::Cancel)->setText("Annuler");
+            form->addRow(boutons);
+            connect(boutons, &QDialogButtonBox::rejected, &dialogue, &QDialog::reject);
+            connect(boutons, &QDialogButtonBox::accepted, &dialogue, [&]() {
+                if (!adminAutorise()) return;
+                if (mdp->text().size() < 8 || mdp->text() != confirmation->text()) {
+                    QMessageBox::warning(&dialogue, "Validation", "Vérifiez la confirmation et utilisez au moins 8 caractères.");
+                    return;
+                }
+                QSqlQuery verif;
+                verif.prepare("SELECT mot_de_passe_hash FROM utilisateurs WHERE id=? AND actif=1 AND role='administrateur'");
+                verif.addBindValue(idConnecte());
+                if (!verif.exec() || !verif.next()) {
+                    QMessageBox::warning(&dialogue, "Sécurité", "Administrateur non autorisé.");
+                    return;
+                }
+                const QString hashAdmin = verif.value(0).toString();
+                verif.finish();
+                if (!LagAuth::verifierMotDePasse(admin->text(), hashAdmin)) {
+                    QMessageBox::warning(&dialogue, "Sécurité", "Mot de passe administrateur incorrect.");
+                    return;
+                }
+                QSqlQuery q;
+                if (!q.prepare("UPDATE utilisateurs AS cible JOIN utilisateurs AS a ON a.id=? "
+                               "SET cible.mot_de_passe_hash=?, cible.doit_changer_mdp=1 WHERE cible.id=? "
+                               "AND a.actif=1 AND a.role='administrateur' AND a.doit_changer_mdp=0 AND BINARY a.mot_de_passe_hash=BINARY ?")) {
+                    QMessageBox::warning(&dialogue, "MySQL", q.lastError().text());
+                    return;
+                }
+                q.addBindValue(idConnecte());
+                q.addBindValue(LagAuth::nouveauHash(mdp->text()));
+                q.addBindValue(id);
+                q.addBindValue(hashAdmin);
+                if (!q.exec() || q.numRowsAffected() != 1) {
+                    QMessageBox::warning(&dialogue, "Erreur", "Impossible de réinitialiser le mot de passe.");
+                    return;
+                }
+                QMessageBox::information(&dialogue, "Succès", "Mot de passe temporaire enregistré. L’utilisateur devra choisir son mot de passe personnel à sa prochaine connexion.");
+                dialogue.accept();
+            });
+            dialogue.exec();
+        });
+
         connect(boutonUtilisateurs, &QPushButton::clicked, this, [=]() {
             pages->setCurrentIndex(indexUtilisateurs);
             titre->setText("Utilisateurs");
@@ -2784,7 +2858,7 @@ DashboardWindow::DashboardWindow(
             background-color: white;
             border: 1px solid #DCE4F0;
             border-radius: 12px;
-            min-height: 130px;
+            min-height: 90px;
         }
 
         QFrame#statCard[typeCarte="projets"] {
